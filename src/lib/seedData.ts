@@ -602,13 +602,13 @@ export const initialDatabase: DatabaseSchema = {
       suitableFor:
         'Company Profile Perusahaan, Personal Branding, Portofolio Kreatif, UMKM, & Landing Page Iklan / Event Bisnis.',
       note:
-        'Estimasi pengerjaan 3–7 hari kerja. Sudah termasuk gratis setup deploy ke hosting/domain, maksimal 3x revisi gratis, dan integrasi WhatsApp.',
+        'Estimasi pengerjaan 3–7 hari kerja. Bantuan setup deploy termasuk; biaya domain dan hosting berbayar ditanggung klien. Termasuk maksimal 3x revisi gratis dan integrasi WhatsApp.',
       features: [
         'Desain UI/UX Modern & 100% Responsif (HP, Tablet, PC)',
         'Halaman Beranda, Tentang, Layanan, Portofolio & Kontak',
         'Tombol Call-to-Action (CTA) & Integrasi Chat WhatsApp',
         'SEO On-Page Dasar & Optimasi Kecepatan Performa Web',
-        'Gratis Setup Domain & Cloud Hosting (Vercel/cPanel)',
+        'Bantuan Setup Deploy (biaya domain/hosting berbayar terpisah)',
         'Maksimal 3x Revisi Gratis (Teks, Foto & Layout)',
         'Garansi Bebas Bug & Error 30 Hari Penuh'
       ],
@@ -625,7 +625,7 @@ export const initialDatabase: DatabaseSchema = {
       suitableFor:
         'Perusahaan Berkembang, Toko Online / E-Commerce, Portal Berita, Yayasan, Sekolah, & Bisnis yang butuh update data rutin.',
       note:
-        'Termasuk kuota maksimal 3x revisi gratis & garansi bug 30 hari. Penambahan menu baru atau revisi ekstra ke-4 dst dilayani via add-on transparan.',
+        'Termasuk maksimal 3x revisi gratis dan garansi bug 30 hari. Biaya domain, hosting/database berbayar, email bisnis, dan layanan pihak ketiga dibayar terpisah. Fitur baru atau revisi ekstra tersedia sebagai add-on.',
       features: [
         'Semua fitur Paket Frontend + Sistem Backend Terpadu',
         'Dashboard Admin Dark Mode Eksklusif (AppDashboard)',
@@ -650,7 +650,7 @@ export const initialDatabase: DatabaseSchema = {
       suitableFor:
         'Sistem Informasi Kampus/Sekolah (SIAKAD/SIMPUS), ERP/CRM Bisnis, Startup, Manajemen Gudang/Inventori, & Custom Web App.',
       note:
-        'Termasuk skema ERD Database, maksimal 3x revisi gratis, garansi bug 30 hari, serta pendampingan teknis prioritas.',
+        'Termasuk skema ERD Database, maksimal 3x revisi gratis, garansi bug 30 hari, serta pendampingan teknis prioritas. Biaya hosting, domain, dan layanan pihak ketiga dibayar terpisah.',
       features: [
         'Arsitektur Full-Stack Modern (Next.js / Laravel / Node.js)',
         'Desain Database Relasional Kompleks & Optimasi Query',
@@ -690,7 +690,7 @@ export const initialDatabase: DatabaseSchema = {
       number: 3,
       question: 'Apakah website sudah memiliki Database dan siap di-online-kan (Deploy)?',
       answer:
-        'Ya! Setiap proyek website sudah dilengkapi arsitektur Database (MySQL/PostgreSQL maupun Hybrid JSON Serverless) dan siap di-deploy ke Cloud Vercel, cPanel, atau VPS lengkap dengan domain pilihan Anda.'
+        'Ya. Website disiapkan agar dapat di-deploy ke Vercel, cPanel, atau VPS. Bantuan setup deploy termasuk; biaya domain, hosting/database berbayar, dan layanan pihak ketiga ditanggung klien kecuali tertulis lain di penawaran.'
     },
     {
       id: 'faq-p1',

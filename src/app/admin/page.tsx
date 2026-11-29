@@ -60,7 +60,6 @@ import {
   Phone
 } from 'lucide-react';
 import { DatabaseSchema } from '@/types/company';
-import { initialDatabase } from '@/lib/seedData';
 
 const DASH_IMG = 'https://bootstrapmade.com/content/demo/AppDashboard/assets/img';
 
@@ -136,8 +135,66 @@ const DEFAULT_SIMPUS_CATEGORIES = [
   'Custom Web App & API'
 ];
 
+const EMPTY_DATABASE: DatabaseSchema = {
+  databaseName: 'syauqidev_db',
+  user: [],
+  user_role: [],
+  user_menu: [],
+  user_access_menu: [],
+  user_sub_menu: [],
+  company: {
+    sitename: '',
+    fullName: '',
+    major: '',
+    heroTitle: '',
+    heroDescription: '',
+    aboutHeading: '',
+    aboutLead: '',
+    yearsExperience: '',
+    projectsCount: '',
+    servicesSubtitle: '',
+    servicesHeading: '',
+    servicesDescription: '',
+    ctaBadge: '',
+    ctaHeading: '',
+    ctaDescription: '',
+    location: '',
+    email: '',
+    phone: '',
+    openHours: '',
+    footerAddress: '',
+    mapEmbedUrl: ''
+  },
+  heroSlides: [],
+  skills: [],
+  services: [],
+  features: [],
+  aboutTabs: [],
+  simpusBooks: [],
+  portfolio: [],
+  pricing: [],
+  faqs: [],
+  team: [],
+  blogPosts: [],
+  contactInfo: [],
+  messages: [],
+  orders: [],
+  activities: [],
+  subscribers: [],
+  dashboardStats: {
+    totalSales: '0',
+    salesGrowth: '0%',
+    revenue: '0',
+    revenueGrowth: '0%',
+    ordersCount: '0',
+    ordersGrowth: '0%',
+    customersCount: '0',
+    customersGrowth: '0%'
+  }
+};
+
 export default function AppDashboardPage() {
-  const [db, setDb] = useState<DatabaseSchema>(initialDatabase);
+  const [db, setDb] = useState<DatabaseSchema>(EMPTY_DATABASE);
   const darkMode = true;
   const [authChecked, setAuthChecked] = useState(false);
   const [isLoggedOut, setIsLoggedOut] = useState(true);
@@ -325,7 +382,7 @@ export default function AppDashboardPage() {
     is_active: 1
   });
 
-  const [companyForm, setCompanyForm] = useState(initialDatabase.company);
+  const [companyForm, setCompanyForm] = useState(EMPTY_DATABASE.company);
   const [uploadingImage, setUploadingImage] = useState<boolean>(false);
 
   // 1. State untuk Paket Harga Website (cms-pricing — Gambar 1)
@@ -637,7 +694,15 @@ export default function AppDashboardPage() {
   };
 
   // Automatic Logout with Smooth Loading, Strict Session Lock & Automatic Notification
-  const triggerAutoLogout = () => {
+  const triggerAutoLogout = async () => {
+    try {
+      const response = await fetch('/api/auth', { method: 'DELETE' });
+      if (!response.ok) throw new Error('Server menolak permintaan logout.');
+    } catch (error) {
+      notify(`Logout gagal: ${String(error)}`);
+      return;
+    }
+
     setUserMenuOpen(false);
     setNotifOpen(false);
     setLoginError(null);
@@ -669,12 +734,12 @@ export default function AppDashboardPage() {
     }, 760);
   };
 
-  // Strict Login Validation against company_db.user + Smooth Entrance Animation & Notification
-  const triggerAutoLogin = (e?: React.FormEvent) => {
+  // Server validates credentials and issues an HTTP-only admin session.
+  const triggerAutoLogin = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
 
     const rawIdentifier = loginForm.email.trim();
-    const rawPassword = loginForm.password.trim();
+    const rawPassword = loginForm.password;
 
     const triggerDeniedShake = (errMsg: string, notifTitle: string, notifDesc: string) => {
       setLoginError(errMsg);
@@ -685,7 +750,7 @@ export default function AppDashboardPage() {
     };
 
     // 1. Tolak jika Email/Username atau Password kosong
-    if (!rawIdentifier || !rawPassword) {
+    if (!rawIdentifier || !rawPassword.trim()) {
       triggerDeniedShake(
         'Silakan masukkan Email / Username dan Password Anda terlebih dahulu.',
         'Form Belum Lengkap',
@@ -694,58 +759,48 @@ export default function AppDashboardPage() {
       return;
     }
 
-    // 2. Cek kecocokan akun pada tabel company_db.user
-    const userList = db.user && db.user.length > 0 ? db.user : initialDatabase.user;
-    const matchedUser = userList.find(
-      (u) =>
-        u.email.toLowerCase() === rawIdentifier.toLowerCase() ||
-        u.username.toLowerCase() === rawIdentifier.toLowerCase()
-    );
-
-    if (!matchedUser) {
+    let loginResponse: Response;
+    let loginData: { success?: boolean; message?: string; user?: { username: string; email: string; role: string } };
+    try {
+      loginResponse = await fetch('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: rawIdentifier, password: rawPassword })
+      });
+      loginData = await loginResponse.json();
+    } catch {
       triggerDeniedShake(
-        `Email atau Username "${rawIdentifier}" tidak ditemukan. Silakan periksa kembali.`,
-        'Akun Tidak Ditemukan',
-        `Akun "${rawIdentifier}" tidak terdaftar pada sistem.`
+        'Tidak dapat terhubung ke server autentikasi. Coba lagi.',
+        'Login Gagal',
+        'Periksa koneksi server lalu coba kembali.'
       );
       return;
     }
 
-    // 3. Cek status aktif akun (is_active === 1)
-    if (matchedUser.is_active !== 1) {
+    if (!loginResponse.ok || !loginData.success || !loginData.user) {
       triggerDeniedShake(
-        `Akun "${matchedUser.username}" sedang dinonaktifkan. Silakan hubungi Administrator.`,
-        'Akun Nonaktif',
-        `Akun Anda belum aktif untuk mengakses dashboard.`
+        loginData.message || 'Email atau kata sandi salah.',
+        'Login Gagal',
+        loginData.message || 'Periksa kembali kredensial admin.'
       );
       return;
     }
 
-    // 4. Validasi Password (mendukung password standar company_db.user: 'password', 'admin123', 'syauqi123', atau hash/string di db)
-    const validPasswords = ['password', 'admin123', 'syauqi123', '123456', matchedUser.password];
-    if (!validPasswords.includes(rawPassword)) {
+    if (!(await fetchDb())) {
+      await fetch('/api/auth', { method: 'DELETE' });
       triggerDeniedShake(
-        'Password yang Anda masukkan salah. Silakan coba kembali.',
-        'Password Salah',
-        'Pastikan huruf besar dan kecil pada password sudah benar.'
+        'Database belum siap. Periksa konfigurasi Supabase lalu coba lagi.',
+        'Data Gagal Dimuat',
+        'Sesi login dibatalkan karena data website tidak dapat dimuat.'
       );
       return;
     }
 
-    // 5. Kredensial Valid -> Buka kunci & jalankan transisi masuk yang smooth
     setLoginError(null);
-    const roleObj = (db.user_role || []).find((r) => r.id === matchedUser.role_id);
-    const roleName = roleObj ? roleObj.role : matchedUser.role_id === 1 ? 'Admin' : 'User';
-    const activeUserInfo = {
-      username: matchedUser.username,
-      email: matchedUser.email,
-      role: roleName
-    };
+    const activeUserInfo = loginData.user;
     setLoggedInUser(activeUserInfo);
 
     try {
-      sessionStorage.setItem('company_admin_authenticated', 'true');
-      localStorage.setItem('company_admin_authenticated', 'true');
       localStorage.removeItem('company_admin_logged_out');
       localStorage.setItem('company_admin_user', JSON.stringify(activeUserInfo));
     } catch {}
@@ -761,10 +816,10 @@ export default function AppDashboardPage() {
       setViewAnim('enter');
       triggerAuthNotification(
         'login',
-        `Berhasil Masuk — Selamat Datang, ${matchedUser.username}!`,
-        `Autentikasi company_db.user berhasil (${matchedUser.email} • Role: ${roleName}). Sesi Admin Dashboard kini aktif!`
+        `Berhasil Masuk — Selamat Datang, ${activeUserInfo.username}!`,
+        `Autentikasi admin berhasil (${activeUserInfo.email}). Sesi dashboard kini aktif!`
       );
-      notify(`Selamat datang kembali, ${matchedUser.username} (${roleName})!`);
+      notify(`Selamat datang kembali, ${activeUserInfo.username} (${activeUserInfo.role})!`);
     }, 760);
   };
 
@@ -772,53 +827,21 @@ export default function AppDashboardPage() {
     try {
       const res = await fetch('/api/company');
       const json = await res.json();
-      if (json.success && json.data) {
-        setDb(json.data);
-        setCompanyForm(json.data.company);
+      if (!res.ok || !json.success || !json.data) {
+        throw new Error(json.message || 'Respons server tidak valid.');
       }
-    } catch {
-      // keep initial
+      setDb(json.data);
+      setCompanyForm(json.data.company);
+      return true;
+    } catch (error) {
+      notify(`Gagal memuat data website: ${String(error)}`);
+      return false;
     }
   };
 
   useEffect(() => {
     try {
-      // 1. Cek status autentikasi aktif
-      const isExplicitlyLoggedOut =
-        localStorage.getItem('company_admin_logged_out') === 'true';
-
-      const hasAuthToken =
-        sessionStorage.getItem('company_admin_authenticated') === 'true' ||
-        localStorage.getItem('company_admin_authenticated') === 'true';
-
-      const savedUserStr = localStorage.getItem('company_admin_user');
-      let parsedUser = null;
-      if (savedUserStr) {
-        try {
-          parsedUser = JSON.parse(savedUserStr);
-        } catch {}
-      }
-
-      const isValidSession =
-        !isExplicitlyLoggedOut &&
-        (hasAuthToken || (parsedUser && parsedUser.username));
-
-      if (isValidSession && parsedUser && parsedUser.username) {
-        // Sesi login valid -> Izinkan masuk dashboard & pertahankan sesi saat reload
-        setIsLoggedOut(false);
-        setLoggedInUser(parsedUser);
-        try {
-          sessionStorage.setItem('company_admin_authenticated', 'true');
-          localStorage.setItem('company_admin_authenticated', 'true');
-          localStorage.removeItem('company_admin_logged_out');
-        } catch {}
-      } else {
-        // Belum login atau sudah logout -> Wajib tampilkan layar Login (Gambar 3)!
-        setIsLoggedOut(true);
-        setLoginForm({ email: '', password: '' });
-      }
-
-      // 2. Normalisasi & pulihkan active view dari URL atau LocalStorage
+      // Restore navigation state; the server cookie, not browser storage, authenticates admins.
       const urlParams = new URLSearchParams(window.location.search);
       const rawView = urlParams.get('view');
       const normalizedView = rawView
@@ -866,8 +889,29 @@ export default function AppDashboardPage() {
       }
     } catch {}
 
-    setAuthChecked(true);
-    fetchDb();
+    const restoreAdminSession = async () => {
+      try {
+        const response = await fetch('/api/auth');
+        const result = await response.json();
+        if (response.ok && result.success && result.user) {
+          if (await fetchDb()) {
+            setLoggedInUser(result.user);
+            setIsLoggedOut(false);
+          } else {
+            setIsLoggedOut(true);
+            await fetch('/api/auth', { method: 'DELETE' });
+          }
+        } else {
+          setIsLoggedOut(true);
+          setLoginForm({ email: '', password: '' });
+        }
+      } catch {
+        setIsLoggedOut(true);
+      } finally {
+        setAuthChecked(true);
+      }
+    };
+    void restoreAdminSession();
   }, []);
 
   // Update dynamic browser tab title based on current active view
@@ -2305,7 +2349,7 @@ export default function AppDashboardPage() {
                 Selamat Datang Kembali
               </h1>
               <p className="text-xs sm:text-sm text-slate-400 mt-1.5 leading-relaxed">
-                Silakan masukkan Email atau Username dan Password Anda untuk masuk ke Dashboard.
+                Masukkan email admin dan kata sandi untuk masuk ke Dashboard.
               </p>
             </div>
 
@@ -2323,12 +2367,12 @@ export default function AppDashboardPage() {
             <form onSubmit={triggerAutoLogin} noValidate className="space-y-4">
               <div>
                 <label className="block text-xs font-bold text-slate-200 mb-1.5">
-                  Email atau Username <span className="text-red-400">*</span>
+                  Email Admin <span className="text-red-400">*</span>
                 </label>
                 <input
                   type="text"
                   autoComplete="username"
-                  placeholder="nama@email.com atau username"
+                  placeholder="admin@domain.com"
                   value={loginForm.email}
                   onChange={(e) => {
                     setLoginForm({ ...loginForm, email: e.target.value });
@@ -2382,27 +2426,14 @@ export default function AppDashboardPage() {
                 />
               </div>
 
-              {/* Info Kredensial Khusus Pemilik (SyauqiDev) */}
+              {/* Admin credentials are configured only on the server. */}
               <div className="p-3 rounded-xl bg-purple-900/25 border border-purple-500/30 text-[11px] text-purple-200 flex items-center justify-between gap-2">
                 <div className="space-y-0.5">
-                  <span className="font-bold text-white block">Akses Kredensial Admin:</span>
+                  <span className="font-bold text-white block">Akses Admin Aman:</span>
                   <span className="text-slate-300">
-                    User: <code className="text-purple-300 font-mono font-bold">syauqi_admin</code> • Pass: <code className="text-purple-300 font-mono font-bold">admin123</code>
+                    Kredensial admin hanya diatur pada konfigurasi server.
                   </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLoginForm({
-                      email: 'syauqi_admin',
-                      password: 'admin123'
-                    });
-                    if (loginError) setLoginError(null);
-                  }}
-                  className="px-2.5 py-1.5 rounded-lg bg-purple-600/40 hover:bg-purple-600/70 border border-purple-400/40 text-white font-bold text-[10px] transition-colors shrink-0 cursor-pointer"
-                >
-                  Isi Otomatis
-                </button>
               </div>
 
               <button

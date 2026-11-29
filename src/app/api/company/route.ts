@@ -1,14 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getDatabase, saveDatabase, resetDatabase } from '@/lib/db';
+import { getAdminIdentity, unauthorizedAdminResponse } from '@/lib/adminAuth';
+import { getDatabase, getPublicDatabase, saveDatabase, resetDatabase } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
     const db = await getDatabase();
     return NextResponse.json({
       success: true,
-      data: db
+      data: getAdminIdentity(req) ? db : getPublicDatabase(db)
     });
   } catch (error) {
     return NextResponse.json(
@@ -19,6 +20,15 @@ export async function GET() {
 }
 
 export async function PUT(req: NextRequest) {
+  try {
+    if (!getAdminIdentity(req)) return unauthorizedAdminResponse();
+  } catch (error) {
+    return NextResponse.json(
+      { success: false, message: 'Konfigurasi autentikasi admin belum lengkap.', error: String(error) },
+      { status: 503 }
+    );
+  }
+
   try {
     const body = await req.json();
     const { action, section, payload, id } = body;

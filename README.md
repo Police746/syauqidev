@@ -26,8 +26,9 @@ Website **Company Profile & Portofolio IT Resmi SyauqiDev** — studio jasa pemb
    - Login terproteksi multi-role (Admin & User).
    - Live database viewer & editor untuk 5 tabel RBAC (`syauqidev_db`): `user`, `user_role`, `user_menu`, `user_access_menu`, dan `user_sub_menu`.
    - Manajemen Pesan Masuk (Inquiries), Booking Konsultasi, Portofolio Karya, Layanan Jasa, hingga pengaturan Branding (Logo & Favicon).
-4. **Database Hybrid (`data/company_db.json`)**:
-   - Penyimpanan lokal JSON yang tersinkronisasi otomatis dengan serverless `/tmp` saat di-deploy ke Vercel, menjamin fitur CRUD berjalan lancar tanpa error *read-only filesystem*.
+4. **Database Persisten**:
+   - Pengembangan lokal memakai `data/company_db.json`; deployment production memakai Supabase PostgreSQL agar perubahan CRUD tetap tersimpan dan tidak hilang saat serverless function berganti.
+   - Admin CMS menggunakan sesi cookie `HttpOnly`; endpoint pengelolaan dan data privat hanya tersedia setelah login.
 5. **SEO & Google Search Console Ready**:
    - Dilengkapi `sitemap.ts`, `robots.ts`, OpenGraph metadata, JSON-LD schema, serta token verifikasi Google Search Console.
 
@@ -44,15 +45,27 @@ Website **Company Profile & Portofolio IT Resmi SyauqiDev** — studio jasa pemb
 
 ## 🚀 Menjalankan di Komputer Lokal
 
-1. Pastikan Anda telah menginstal **Node.js v18 atau v20+**.
-2. Jalankan perintah instalasi dan server development:
+1. Pastikan Anda telah menginstal versi Node.js yang tercantum di `.node-version`.
+2. Salin `.env.example` menjadi `.env.local`, lalu atur `ADMIN_EMAIL`, `ADMIN_PASSWORD`, dan `ADMIN_SESSION_SECRET` dengan nilai rahasia milik Anda. Supabase tidak diperlukan untuk pengembangan lokal.
+3. Jalankan perintah instalasi dan server development:
    ```bash
    npm install
    npm run dev
    ```
-3. Buka browser:
+4. Buka browser:
    - **Landing Page**: [http://localhost:3000](http://localhost:3000)
    - **Admin Dashboard**: [http://localhost:3000/admin](http://localhost:3000/admin)
+
+## ⚙️ Konfigurasi Admin dan Supabase untuk Production
+
+1. Buat proyek Supabase dan jalankan SQL pada `supabase/migrations/20261129000000_company_database.sql` melalui SQL Editor.
+2. Salin `.env.example` ke `.env.local` untuk lokal atau atur variabel yang sama pada Environment Variables deployment:
+   - `SUPABASE_URL` dan `SUPABASE_SERVICE_ROLE_KEY` dari pengaturan proyek Supabase.
+   - `ADMIN_EMAIL`, `ADMIN_PASSWORD` (kata sandi kuat pilihan sendiri), dan `ADMIN_SESSION_SECRET` (nilai acak minimal 32 karakter).
+3. Simpan `SUPABASE_SERVICE_ROLE_KEY` hanya di server; jangan pernah memakai awalan `NEXT_PUBLIC_` atau mengirimkannya ke browser.
+4. Saat deployment production pertama, backend otomatis membuat satu record database awal dari data seed jika tabel masih kosong. Selanjutnya perubahan konten melalui `/admin` tersimpan di Supabase.
+
+Website tetap bisa dijalankan lokal memakai file JSON tanpa Supabase. Environment admin tetap perlu diisi agar dapat login ke `/admin`.
 
 ---
 

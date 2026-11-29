@@ -1,6 +1,5 @@
 import fs from 'fs';
 import path from 'path';
-import os from 'os';
 import { DatabaseSchema } from '@/types/company';
 import { initialDatabase } from './seedData';
 
@@ -9,126 +8,135 @@ declare global {
   var __companyDbCache: DatabaseSchema | undefined;
 }
 
-function getStoragePath(): string {
-  if (process.env.VERCEL || process.env.NODE_ENV === 'production') {
-    return path.join(os.tmpdir(), 'company_db.json');
-  }
+const isProduction = () => Boolean(process.env.VERCEL || process.env.NODE_ENV === 'production');
+const SUPABASE_ROW_ID = 'main';
+
+function getLocalStoragePath(): string {
   const localDir = path.join(process.cwd(), 'data');
   if (!fs.existsSync(localDir)) {
-    try {
-      fs.mkdirSync(localDir, { recursive: true });
-    } catch {
-      return path.join(os.tmpdir(), 'company_db.json');
-    }
+    fs.mkdirSync(localDir, { recursive: true });
   }
   return path.join(localDir, 'company_db.json');
 }
 
-export async function getDatabase(): Promise<DatabaseSchema> {
-  const filePath = getStoragePath();
-
-  try {
-    if (fs.existsSync(filePath)) {
-      const raw = fs.readFileSync(filePath, 'utf-8');
-      const parsed = JSON.parse(raw) as DatabaseSchema;
-      if (
-        parsed &&
-        Array.isArray(parsed.user) &&
-        Array.isArray(parsed.user_role) &&
-        Array.isArray(parsed.user_menu) &&
-        Array.isArray(parsed.user_access_menu) &&
-        Array.isArray(parsed.user_sub_menu) &&
-        Array.isArray(parsed.skills) &&
-        Array.isArray(parsed.services)
-      ) {
-        if (Array.isArray(parsed.portfolio)) {
-          parsed.portfolio = parsed.portfolio.map((p) => {
-            const seedMatch = initialDatabase.portfolio.find((sp) => sp.id === p.id);
-            return {
-              ...p,
-              link: p.link || seedMatch?.link || '/#portfolio'
-            };
-          });
-        }
-        parsed.company = {
-          ...initialDatabase.company,
-          ...parsed.company
-        };
-        if (!Array.isArray(parsed.aboutTabs)) {
-          parsed.aboutTabs = JSON.parse(JSON.stringify(initialDatabase.aboutTabs));
-        }
-        if (!Array.isArray(parsed.simpusBooks)) {
-          parsed.simpusBooks = JSON.parse(JSON.stringify(initialDatabase.simpusBooks));
-        }
-        if (!Array.isArray(parsed.pricing)) {
-          parsed.pricing = JSON.parse(JSON.stringify(initialDatabase.pricing));
-        }
-        if (!Array.isArray(parsed.blogPosts)) {
-          parsed.blogPosts = JSON.parse(JSON.stringify(initialDatabase.blogPosts));
-        }
-        if (!Array.isArray(parsed.features)) {
-          parsed.features = JSON.parse(JSON.stringify(initialDatabase.features));
-        }
-        if (!Array.isArray(parsed.contactInfo)) {
-          parsed.contactInfo = JSON.parse(JSON.stringify(initialDatabase.contactInfo));
-        }
-        if (!Array.isArray(parsed.heroSlides) || parsed.heroSlides.length === 0) {
-          parsed.heroSlides = JSON.parse(JSON.stringify(initialDatabase.heroSlides));
-        }
-        globalThis.__companyDbCache = parsed;
-        return parsed;
-      }
-    }
-  } catch {
-    // Fallback to memory cache or initial seed
-  }
-
+function normalizeDatabase(data: DatabaseSchema): DatabaseSchema {
   if (
-    globalThis.__companyDbCache &&
-    Array.isArray(globalThis.__companyDbCache.user_menu) &&
-    Array.isArray(globalThis.__companyDbCache.user_sub_menu) &&
-    Array.isArray(globalThis.__companyDbCache.services)
+    !data ||
+    !Array.isArray(data.user) ||
+    !Array.isArray(data.user_role) ||
+    !Array.isArray(data.user_menu) ||
+    !Array.isArray(data.user_access_menu) ||
+    !Array.isArray(data.user_sub_menu) ||
+    !Array.isArray(data.skills) ||
+    !Array.isArray(data.services)
   ) {
-    globalThis.__companyDbCache.company = {
-      ...initialDatabase.company,
-      ...globalThis.__companyDbCache.company
-    };
-    if (!Array.isArray(globalThis.__companyDbCache.aboutTabs)) {
-      globalThis.__companyDbCache.aboutTabs = JSON.parse(
-        JSON.stringify(initialDatabase.aboutTabs)
-      );
-    }
-    if (!Array.isArray(globalThis.__companyDbCache.simpusBooks)) {
-      globalThis.__companyDbCache.simpusBooks = JSON.parse(
-        JSON.stringify(initialDatabase.simpusBooks)
-      );
-    }
-    return globalThis.__companyDbCache;
+    throw new Error('Stored company database has an invalid shape.');
   }
 
-  const cloned = JSON.parse(JSON.stringify(initialDatabase)) as DatabaseSchema;
-  globalThis.__companyDbCache = cloned;
+  const normalized = data;
+  normalized.company = { ...initialDatabase.company, ...normalized.company };
+  normalized.aboutTabs ??= JSON.parse(JSON.stringify(initialDatabase.aboutTabs));
+  normalized.simpusBooks ??= JSON.parse(JSON.stringify(initialDatabase.simpusBooks));
+  normalized.pricing ??= JSON.parse(JSON.stringify(initialDatabase.pricing));
+  normalized.blogPosts ??= JSON.parse(JSON.stringify(initialDatabase.blogPosts));
+  normalized.features ??= JSON.parse(JSON.stringify(initialDatabase.features));
+  normalized.contactInfo ??= JSON.parse(JSON.stringify(initialDatabase.contactInfo));
+  if (!Array.isArray(normalized.heroSlides) || normalized.heroSlides.length === 0) {
+    normalized.heroSlides = JSON.parse(JSON.stringify(initialDatabase.heroSlides));
+  }
+  if (Array.isArray(normalized.portfolio)) {
+    normalized.portfolio = normalized.portfolio.map((item) => {
+      const seedMatch = initialDatabase.portfolio.find((seed) => seed.id === item.id);
+      return { ...item, link: item.link || seedMatch?.link || '/#portfolio' };
+    });
+  }
+  return normalized;
+}
 
-  try {
-    fs.writeFileSync(filePath, JSON.stringify(cloned, null, 2), 'utf-8');
-  } catch {
-    // Ignore write error on read-only environments
+function getSupabaseConfig() {
+  const url = process.env.SUPABASE_URL?.replace(/\/+$/, '');
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !serviceRoleKey) {
+    throw new Error(
+      'Production database is not configured. Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.'
+    );
+  }
+  return { url, serviceRoleKey };
+}
+
+async function supabaseRequest<T>(resource: string, init?: RequestInit): Promise<T> {
+  const { url, serviceRoleKey } = getSupabaseConfig();
+  const response = await fetch(`${url}/rest/v1/${resource}`, {
+    ...init,
+    cache: 'no-store',
+    headers: {
+      apikey: serviceRoleKey,
+      Authorization: `Bearer ${serviceRoleKey}`,
+      'Content-Type': 'application/json',
+      ...init?.headers
+    }
+  });
+  if (!response.ok) {
+    const details = await response.text();
+    throw new Error(`Supabase request failed (${response.status}): ${details}`);
+  }
+  const body = await response.text();
+  return body ? (JSON.parse(body) as T) : (undefined as T);
+}
+
+async function getSupabaseDatabase(): Promise<DatabaseSchema> {
+  const resource = `company_database?id=eq.${SUPABASE_ROW_ID}&select=data`;
+  const rows = await supabaseRequest<{ data: DatabaseSchema }[]>(resource);
+  if (rows.length > 0) return normalizeDatabase(rows[0].data);
+
+  await supabaseRequest('company_database?on_conflict=id', {
+    method: 'POST',
+    headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' },
+    body: JSON.stringify({ id: SUPABASE_ROW_ID, data: initialDatabase })
+  });
+
+  const initializedRows = await supabaseRequest<{ data: DatabaseSchema }[]>(resource);
+  if (initializedRows.length === 0) {
+    throw new Error('Supabase company database could not be initialized.');
+  }
+  return normalizeDatabase(initializedRows[0].data);
+}
+
+export async function getDatabase(): Promise<DatabaseSchema> {
+  if (isProduction()) {
+    const data = await getSupabaseDatabase();
+    globalThis.__companyDbCache = data;
+    return data;
   }
 
-  return cloned;
+  const filePath = getLocalStoragePath();
+  if (fs.existsSync(filePath)) {
+    const parsed = JSON.parse(fs.readFileSync(filePath, 'utf-8')) as DatabaseSchema;
+    const normalized = normalizeDatabase(parsed);
+    globalThis.__companyDbCache = normalized;
+    return normalized;
+  }
+
+  const initial = normalizeDatabase(
+    JSON.parse(JSON.stringify(initialDatabase)) as DatabaseSchema
+  );
+  await saveDatabase(initial);
+  return initial;
 }
 
 export async function saveDatabase(data: DatabaseSchema): Promise<DatabaseSchema> {
-  globalThis.__companyDbCache = data;
-  const filePath = getStoragePath();
-
-  try {
-    fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf-8');
-  } catch {
-    // Memory cache still holds the updated state
+  const normalized = normalizeDatabase(data);
+  if (isProduction()) {
+    await supabaseRequest('company_database?on_conflict=id', {
+      method: 'POST',
+      headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+      body: JSON.stringify({ id: SUPABASE_ROW_ID, data: normalized })
+    });
+  } else {
+    fs.writeFileSync(getLocalStoragePath(), JSON.stringify(normalized, null, 2), 'utf-8');
   }
-
-  return data;
+  globalThis.__companyDbCache = normalized;
+  return normalized;
 }
 
 export async function resetDatabase(): Promise<DatabaseSchema> {
@@ -136,3 +144,17 @@ export async function resetDatabase(): Promise<DatabaseSchema> {
   return saveDatabase(fresh);
 }
 
+export function getPublicDatabase(data: DatabaseSchema): DatabaseSchema {
+  return {
+    ...data,
+    user: [],
+    user_role: [],
+    user_menu: [],
+    user_access_menu: [],
+    user_sub_menu: [],
+    messages: [],
+    orders: [],
+    activities: [],
+    subscribers: []
+  };
+}
