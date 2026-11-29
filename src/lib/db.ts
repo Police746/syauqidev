@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import os from 'os';
 import { DatabaseSchema } from '@/types/company';
 import { initialDatabase } from './seedData';
 
@@ -8,13 +9,25 @@ declare global {
   var __companyDbCache: DatabaseSchema | undefined;
 }
 
-const isProduction = () => Boolean(process.env.VERCEL || process.env.NODE_ENV === 'production');
 const SUPABASE_ROW_ID = 'main';
 
-function getLocalStoragePath(): string {
+function isSupabaseConfigured(): boolean {
+  return Boolean(
+    process.env.SUPABASE_URL?.trim() && process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
+  );
+}
+
+function getStoragePath(): string {
+  if (process.env.VERCEL || process.env.NODE_ENV === 'production') {
+    return path.join(os.tmpdir(), 'company_db.json');
+  }
   const localDir = path.join(process.cwd(), 'data');
   if (!fs.existsSync(localDir)) {
-    fs.mkdirSync(localDir, { recursive: true });
+    try {
+      fs.mkdirSync(localDir, { recursive: true });
+    } catch {
+      return path.join(os.tmpdir(), 'company_db.json');
+    }
   }
   return path.join(localDir, 'company_db.json');
 }
@@ -102,40 +115,87 @@ async function getSupabaseDatabase(): Promise<DatabaseSchema> {
   return normalizeDatabase(initializedRows[0].data);
 }
 
+function readLocalDatabase(): DatabaseSchema | null {
+  const candidatePaths = [
+    path.join(process.cwd(), 'data', 'company_db.json'),
+    path.join(os.tmpdir(), 'company_db.json')
+  ];
+
+  for (const filePath of candidatePaths) {
+    try {
+      if (fs.existsSync(filePath)) {
+        const raw = fs.readFileSync(filePath, 'utf-8');
+        const parsed = JSON.parse(raw) as DatabaseSchema;
+        return normalizeDatabase(parsed);
+      }
+    } catch {
+      // Continue to next candidate
+    }
+  }
+  return null;
+}
+
 export async function getDatabase(): Promise<DatabaseSchema> {
-  if (isProduction()) {
-    const data = await getSupabaseDatabase();
-    globalThis.__companyDbCache = data;
-    return data;
+  // 1. If Supabase is configured, attempt to use it
+  if (isSupabaseConfigured()) {
+    try {
+      const data = await getSupabaseDatabase();
+      globalThis.__companyDbCache = data;
+      return data;
+    } catch (err) {
+      console.warn('Supabase getDatabase failed, falling back to local database:', err);
+    }
   }
 
-  const filePath = getLocalStoragePath();
-  if (fs.existsSync(filePath)) {
-    const parsed = JSON.parse(fs.readFileSync(filePath, 'utf-8')) as DatabaseSchema;
-    const normalized = normalizeDatabase(parsed);
-    globalThis.__companyDbCache = normalized;
-    return normalized;
+  // 2. Return memory cache if present and populated
+  if (
+    globalThis.__companyDbCache &&
+    Array.isArray(globalThis.__companyDbCache.skills) &&
+    Array.isArray(globalThis.__companyDbCache.portfolio)
+  ) {
+    return globalThis.__companyDbCache;
   }
 
+  // 3. Try reading local JSON file
+  const local = readLocalDatabase();
+  if (local) {
+    globalThis.__companyDbCache = local;
+    return local;
+  }
+
+  // 4. Fallback to initial seed database
   const initial = normalizeDatabase(
     JSON.parse(JSON.stringify(initialDatabase)) as DatabaseSchema
   );
-  await saveDatabase(initial);
+  globalThis.__companyDbCache = initial;
   return initial;
 }
 
 export async function saveDatabase(data: DatabaseSchema): Promise<DatabaseSchema> {
   const normalized = normalizeDatabase(data);
-  if (isProduction()) {
-    await supabaseRequest('company_database?on_conflict=id', {
-      method: 'POST',
-      headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-      body: JSON.stringify({ id: SUPABASE_ROW_ID, data: normalized })
-    });
-  } else {
-    fs.writeFileSync(getLocalStoragePath(), JSON.stringify(normalized, null, 2), 'utf-8');
-  }
   globalThis.__companyDbCache = normalized;
+
+  // 1. If Supabase is configured, sync to Supabase
+  if (isSupabaseConfigured()) {
+    try {
+      await supabaseRequest('company_database?on_conflict=id', {
+        method: 'POST',
+        headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+        body: JSON.stringify({ id: SUPABASE_ROW_ID, data: normalized })
+      });
+    } catch (err) {
+      console.warn('Supabase saveDatabase failed, cached in memory:', err);
+    }
+  }
+
+  // 2. Attempt to save to local file
+  try {
+    const filePath = getStoragePath();
+    fs.writeFileSync(filePath, JSON.stringify(normalized, null, 2), 'utf-8');
+  } catch {
+    // Ignore write errors on read-only serverless filesystems
+  }
+
   return normalized;
 }
 
