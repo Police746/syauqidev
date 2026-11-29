@@ -758,7 +758,8 @@ export const initialDatabase: DatabaseSchema = {
       position: 'Lead Full-Stack Web Developer • Teknik Informatika',
       bio: 'Spesialis Jasa Pembuatan Website Full-Stack (Frontend & Backend), arsitektur database SQL, serta pengembangan aplikasi web modern dengan Next.js & Laravel.',
       image: `${STRIVE_IMG}/person/person-m-8.webp`,
-      socials: { twitter: '#', linkedin: '#', github: '#' }
+      socials: { twitter: '#', linkedin: '#', github: '#' },
+      is_public: true
     },
     {
       id: 'tm-2',
@@ -766,7 +767,8 @@ export const initialDatabase: DatabaseSchema = {
       position: 'Interactive Frontend Specialist',
       bio: 'Merancang tampilan website bisnis & company profile yang elegan, konversi tinggi, ramah pengguna, dan responsif di perangkat mobile hingga desktop.',
       image: `${STRIVE_IMG}/person/person-f-12.webp`,
-      socials: { twitter: '#', linkedin: '#', dribbble: '#' }
+      socials: { twitter: '#', linkedin: '#', dribbble: '#' },
+      is_public: true
     },
     {
       id: 'tm-3',
@@ -774,7 +776,8 @@ export const initialDatabase: DatabaseSchema = {
       position: 'System & Database Architect',
       bio: 'Menangani pembuatan Dashboard Admin CMS, manajemen Role Access (RBAC), normalisasi tabel database MySQL/PostgreSQL, serta keamanan REST API.',
       image: `${STRIVE_IMG}/person/person-m-3.webp`,
-      socials: { twitter: '#', linkedin: '#', instagram: '#' }
+      socials: { twitter: '#', linkedin: '#', instagram: '#' },
+      is_public: true
     },
     {
       id: 'tm-4',
@@ -782,7 +785,8 @@ export const initialDatabase: DatabaseSchema = {
       position: 'DevOps & Quality Assurance',
       bio: 'Memastikan website memiliki kecepatan muat optimal, SEO-friendly di mesin pencari Google, bebas bug, dan siap online di server Cloud/Vercel.',
       image: `${STRIVE_IMG}/person/person-f-7.webp`,
-      socials: { twitter: '#', linkedin: '#' }
+      socials: { twitter: '#', linkedin: '#' },
+      is_public: true
     }
   ],
   blogPosts: [

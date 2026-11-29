@@ -2538,9 +2538,11 @@ export default function CompanyProfileView({ initialData }: CompanyProfileViewPr
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-7">
-              {data.team
-                .filter((member) => member.is_public !== false)
-                .map((member) => (
+              {(() => {
+                const teamList = Array.isArray(data.team) ? data.team : [];
+                const publicTeam = teamList.filter((member) => member.is_public !== false);
+                const displayTeam = publicTeam.length > 0 ? publicTeam : teamList;
+                return displayTeam.map((member) => (
                 <div
                   key={member.id}
                   className="bg-[#fcfbf9] rounded-3xl overflow-hidden border border-slate-200/80 shadow-sm hover:shadow-xl transition-all group"
@@ -2570,7 +2572,8 @@ export default function CompanyProfileView({ initialData }: CompanyProfileViewPr
                     </p>
                   </div>
                 </div>
-              ))}
+              ));
+              })()}
             </div>
           </div>
         </section>

@@ -54,6 +54,14 @@ function normalizeDatabase(data: DatabaseSchema): DatabaseSchema {
   normalized.blogPosts ??= JSON.parse(JSON.stringify(initialDatabase.blogPosts));
   normalized.features ??= JSON.parse(JSON.stringify(initialDatabase.features));
   normalized.contactInfo ??= JSON.parse(JSON.stringify(initialDatabase.contactInfo));
+  if (!Array.isArray(normalized.team) || normalized.team.length === 0) {
+    normalized.team = JSON.parse(JSON.stringify(initialDatabase.team));
+  } else {
+    const hasPublic = normalized.team.some((m) => m.is_public !== false);
+    if (!hasPublic) {
+      normalized.team = normalized.team.map((m) => ({ ...m, is_public: true }));
+    }
+  }
   if (!Array.isArray(normalized.heroSlides) || normalized.heroSlides.length === 0) {
     normalized.heroSlides = JSON.parse(JSON.stringify(initialDatabase.heroSlides));
   }
