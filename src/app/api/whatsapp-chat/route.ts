@@ -366,7 +366,9 @@ export async function POST(req: NextRequest) {
       .filter(Boolean)
       .join('\n');
 
-    const waUrl = `https://wa.me/${targetDigits}?text=${encodeURIComponent(visitorWaText)}`;
+    const waUrl = `https://api.whatsapp.com/send?phone=${targetDigits}&text=${encodeURIComponent(
+      visitorWaText
+    )}`;
 
     // 2. Simpan otomatis ke Inbox Pesan Admin Dashboard
     const savedMsgId = `wa-${Date.now()}`;

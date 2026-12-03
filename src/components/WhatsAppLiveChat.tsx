@@ -214,7 +214,32 @@ export default function WhatsAppLiveChat({
     if (!trimmed || sending) return;
 
     const now = getCurrentTimeStr();
+    const visitorName = name.trim() || 'Pengunjung Website';
+    const visitorPhone = senderPhone.trim();
+    const directText = [
+      `Halo ${companyName} 👋`,
+      `Nama: ${visitorName}`,
+      visitorPhone ? `No. WA: ${visitorPhone}` : '',
+      `Topik: ${selectedTopic}`,
+      '',
+      `Pertanyaan / Pesan:`,
+      trimmed
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const instantWaUrl = `https://api.whatsapp.com/send?phone=${targetDigits}&text=${encodeURIComponent(
+      directText
+    )}`;
+
+    // Jika API Key server belum dikonfigurasi, buka WhatsApp (Business / Biasa) SECARA SINKRON
+    // agar tidak diblokir oleh popup blocker browser (Chrome/Edge/Safari)
+    if (!isApiActive && typeof window !== 'undefined') {
+      window.open(instantWaUrl, '_blank', 'noopener,noreferrer');
+    }
+
     setSending(true);
+    setMessageInput('');
 
     setMessages((prev) => [
       ...prev,
@@ -230,9 +255,10 @@ export default function WhatsAppLiveChat({
       const res = await fetch('/api/whatsapp-chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        keepalive: true,
         body: JSON.stringify({
-          name: name.trim() || 'Pengunjung Website',
-          senderPhone: senderPhone.trim(),
+          name: visitorName,
+          senderPhone: visitorPhone,
           topic: selectedTopic,
           message: trimmed
         })
@@ -241,9 +267,6 @@ export default function WhatsAppLiveChat({
       const data = await res.json();
 
       if (!res.ok || !data.success) {
-        const fallbackWaUrl = `https://wa.me/${targetDigits}?text=${encodeURIComponent(
-          `Halo ${companyName} 👋\nTopik: ${selectedTopic}\n\n${trimmed}`
-        )}`;
         setMessages((prev) => [
           ...prev,
           {
@@ -253,13 +276,11 @@ export default function WhatsAppLiveChat({
               data.message ||
               'Pesan siap dilanjutkan langsung melalui WhatsApp resmi kami:',
             time: getCurrentTimeStr(),
-            waUrl: fallbackWaUrl
+            waUrl: instantWaUrl
           }
         ]);
         return;
       }
-
-      setMessageInput('');
 
       setMessages((prev) => [
         ...prev,
@@ -270,21 +291,13 @@ export default function WhatsAppLiveChat({
             ? `✅ Pesan Anda terkirim otomatis ke WhatsApp ${data.targetDisplay} via API Gateway (${String(
                 data.provider || 'API'
               ).toUpperCase()}) dan tercatat di sistem kami! Anda juga bisa langsung buka WhatsApp untuk chat 2 arah:`
-            : `✅ Pesan Anda sudah tercatat di sistem! Klik tombol di bawah (atau tab WhatsApp yang terbuka) untuk langsung terhubung ke ${data.targetDisplay}:`,
+            : `✅ Pesan Anda tercatat di sistem & diarahkan ke WhatsApp ${data.targetDisplay}. Jika WhatsApp belum terbuka otomatis, klik tombol hijau di bawah:`,
           time: getCurrentTimeStr(),
-          waUrl: data.waUrl,
-          badge: data.deliveredViaApi ? 'Terkirim via API Key' : 'Siap di WhatsApp'
+          waUrl: data.waUrl || instantWaUrl,
+          badge: data.deliveredViaApi ? 'Terkirim via API Key' : 'Terhubung ke WhatsApp'
         }
       ]);
-
-      // Jika belum terkirim otomatis via API Key, langsung buka tab WhatsApp agar super cepat
-      if (!data.deliveredViaApi && data.waUrl && typeof window !== 'undefined') {
-        window.open(data.waUrl, '_blank', 'noopener,noreferrer');
-      }
     } catch {
-      const fallbackWaUrl = `https://wa.me/${targetDigits}?text=${encodeURIComponent(
-        `Halo ${companyName} 👋\nTopik: ${selectedTopic}\n\n${trimmed}`
-      )}`;
       setMessages((prev) => [
         ...prev,
         {
@@ -292,7 +305,7 @@ export default function WhatsAppLiveChat({
           sender: 'bot',
           text: `Koneksi server sedang sibuk, tetapi Anda tetap bisa langsung kirim pesan ke WhatsApp ${targetDisplay}:`,
           time: getCurrentTimeStr(),
-          waUrl: fallbackWaUrl
+          waUrl: instantWaUrl
         }
       ]);
     } finally {
@@ -470,7 +483,7 @@ export default function WhatsAppLiveChat({
                 Topik: <strong className="text-[#075E54]">{selectedTopic}</strong>
               </span>
               <a
-                href={`https://wa.me/${targetDigits}?text=${encodeURIComponent(
+                href={`https://api.whatsapp.com/send?phone=${targetDigits}&text=${encodeURIComponent(
                   `Halo ${companyName}, saya ingin konsultasi mengenai ${selectedTopic}.`
                 )}`}
                 target="_blank"
