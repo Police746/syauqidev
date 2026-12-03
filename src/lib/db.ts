@@ -48,12 +48,37 @@ function normalizeDatabase(data: DatabaseSchema): DatabaseSchema {
 
   const normalized = data;
   normalized.company = { ...initialDatabase.company, ...normalized.company };
+  if (
+    !normalized.company.phone ||
+    normalized.company.phone === '+62 812-8899-7766'
+  ) {
+    normalized.company.phone = '+62 823-1569-5466';
+  }
+  if (
+    !normalized.company.whatsappNumber ||
+    normalized.company.whatsappNumber === '+62 812-8899-7766'
+  ) {
+    normalized.company.whatsappNumber = '+62 823-1569-5466';
+  }
+  normalized.company.whatsappApiProvider ??= 'fonnte';
   normalized.aboutTabs ??= JSON.parse(JSON.stringify(initialDatabase.aboutTabs));
   normalized.simpusBooks ??= JSON.parse(JSON.stringify(initialDatabase.simpusBooks));
   normalized.pricing ??= JSON.parse(JSON.stringify(initialDatabase.pricing));
   normalized.blogPosts ??= JSON.parse(JSON.stringify(initialDatabase.blogPosts));
   normalized.features ??= JSON.parse(JSON.stringify(initialDatabase.features));
   normalized.contactInfo ??= JSON.parse(JSON.stringify(initialDatabase.contactInfo));
+  if (Array.isArray(normalized.contactInfo)) {
+    normalized.contactInfo = normalized.contactInfo.map((ci) => {
+      if (ci.value === '+62 812-8899-7766' || ci.link?.includes('6281288997766')) {
+        return {
+          ...ci,
+          value: '+62 823-1569-5466',
+          link: 'https://wa.me/6282315695466'
+        };
+      }
+      return ci;
+    });
+  }
   if (!Array.isArray(normalized.team) || normalized.team.length === 0) {
     normalized.team = JSON.parse(JSON.stringify(initialDatabase.team));
   } else {
@@ -213,8 +238,17 @@ export async function resetDatabase(): Promise<DatabaseSchema> {
 }
 
 export function getPublicDatabase(data: DatabaseSchema): DatabaseSchema {
+  const apiConfigured = Boolean(
+    process.env.WHATSAPP_API_KEY?.trim() || data.company.whatsappApiKey?.trim()
+  );
   return {
     ...data,
+    company: {
+      ...data.company,
+      whatsappApiKey: undefined,
+      whatsappApiEndpoint: undefined,
+      whatsappApiConfigured: apiConfigured
+    },
     user: [],
     user_role: [],
     user_menu: [],

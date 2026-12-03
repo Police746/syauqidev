@@ -384,6 +384,8 @@ export default function AppDashboardPage() {
 
   const [companyForm, setCompanyForm] = useState(EMPTY_DATABASE.company);
   const [uploadingImage, setUploadingImage] = useState<boolean>(false);
+  const [showWaApiKey, setShowWaApiKey] = useState<boolean>(false);
+  const [waTesting, setWaTesting] = useState<boolean>(false);
 
   // 1. State untuk Paket Harga Website (cms-pricing — Gambar 1)
   const [editingPricingId, setEditingPricingId] = useState<string | null>(null);
@@ -1351,7 +1353,30 @@ export default function AppDashboardPage() {
     if (json.success) {
       setDb(json.data);
       setCompanyForm(json.data.company);
-      notify('Biodata, Foto & Profil Pribadi berhasil disimpan ke Database & Website!');
+      notify('Biodata, Foto & Konfigurasi Live Chat WhatsApp berhasil disimpan!');
+    }
+  };
+
+  const handleTestWhatsAppApiKey = async () => {
+    setWaTesting(true);
+    try {
+      const res = await fetch('/api/whatsapp-chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          isTest: true,
+          provider: companyForm.whatsappApiProvider || 'fonnte',
+          apiKey: companyForm.whatsappApiKey || '',
+          endpoint: companyForm.whatsappApiEndpoint || '',
+          targetNumber: companyForm.whatsappNumber || companyForm.phone || '+62 823-1569-5466'
+        })
+      });
+      const json = await res.json();
+      notify(json.message || (json.success ? 'Tes WhatsApp API Key berhasil!' : 'Tes WhatsApp API Key gagal.'));
+    } catch {
+      notify('Gagal menghubungi endpoint tes WhatsApp API Key.');
+    } finally {
+      setWaTesting(false);
     }
   };
 
@@ -5925,6 +5950,136 @@ export default function AppDashboardPage() {
                     </div>
                   </div>
 
+                  {/* Konfigurasi Live Chat WhatsApp & API Key */}
+                  <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-5 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-400">
+                          💬 Live Chat WhatsApp &amp; API Key Gateway
+                        </span>
+                        <h4 className="text-sm font-bold text-white mt-0.5">
+                          Integrasi Otomatis Notifikasi WhatsApp (Fonnte / Wablas / CallMeBot / Meta / Custom)
+                        </h4>
+                      </div>
+                      <span
+                        className={`text-[11px] font-bold px-2.5 py-1 rounded-full ${
+                          companyForm.whatsappApiKey?.trim()
+                            ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                            : 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                        }`}
+                      >
+                        {companyForm.whatsappApiKey?.trim()
+                          ? 'API Key Tersimpan'
+                          : 'Mode Direct WA (Opsional API Key)'}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className={`block text-xs font-bold mb-1.5 ${textMuted}`}>
+                          Nomor Tujuan Live Chat WA
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="+62 823-1569-5466"
+                          value={companyForm.whatsappNumber || '+62 823-1569-5466'}
+                          onChange={(e) =>
+                            setCompanyForm({ ...companyForm, whatsappNumber: e.target.value })
+                          }
+                          className={`w-full px-4 py-2.5 rounded-xl border ${borderCol} ${
+                            darkMode ? 'bg-[#1a1636] text-white' : 'bg-transparent'
+                          } text-sm focus:outline-none focus:border-emerald-500`}
+                        />
+                      </div>
+                      <div>
+                        <label className={`block text-xs font-bold mb-1.5 ${textMuted}`}>
+                          Provider WhatsApp API
+                        </label>
+                        <select
+                          value={companyForm.whatsappApiProvider || 'fonnte'}
+                          onChange={(e) =>
+                            setCompanyForm({
+                              ...companyForm,
+                              whatsappApiProvider: e.target.value as
+                                | 'fonnte'
+                                | 'wablas'
+                                | 'callmebot'
+                                | 'meta'
+                                | 'custom'
+                            })
+                          }
+                          className={`w-full px-4 py-2.5 rounded-xl border ${borderCol} ${
+                            darkMode ? 'bg-[#1a1636] text-white' : 'bg-white text-slate-800'
+                          } text-sm focus:outline-none focus:border-emerald-500`}
+                        >
+                          <option value="fonnte">Fonnte (api.fonnte.com/send)</option>
+                          <option value="wablas">Wablas (send-message)</option>
+                          <option value="callmebot">CallMeBot (Gratis Personal API Key)</option>
+                          <option value="meta">Meta WhatsApp Cloud API</option>
+                          <option value="custom">Custom Webhook / Gateway API</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className={`block text-xs font-bold mb-1.5 ${textMuted}`}>
+                          WhatsApp API Key / Token
+                        </label>
+                        <div className="flex gap-2">
+                          <input
+                            type={showWaApiKey ? 'text' : 'password'}
+                            placeholder="Tempel API Key dari Fonnte / Wablas / Meta..."
+                            value={companyForm.whatsappApiKey || ''}
+                            onChange={(e) =>
+                              setCompanyForm({ ...companyForm, whatsappApiKey: e.target.value })
+                            }
+                            className={`w-full px-4 py-2.5 rounded-xl border ${borderCol} ${
+                              darkMode ? 'bg-[#1a1636] text-white' : 'bg-transparent'
+                            } text-sm focus:outline-none focus:border-emerald-500`}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowWaApiKey((v) => !v)}
+                            className="px-3 py-2 rounded-xl bg-[#252142] hover:bg-[#322c56] text-slate-200 text-xs font-bold shrink-0 cursor-pointer"
+                          >
+                            {showWaApiKey ? 'Tutup' : 'Lihat'}
+                          </button>
+                        </div>
+                      </div>
+                      <div>
+                        <label className={`block text-xs font-bold mb-1.5 ${textMuted}`}>
+                          Endpoint URL / Meta Phone ID (Opsional)
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="Kosongkan untuk default Fonnte/CallMeBot"
+                          value={companyForm.whatsappApiEndpoint || ''}
+                          onChange={(e) =>
+                            setCompanyForm({ ...companyForm, whatsappApiEndpoint: e.target.value })
+                          }
+                          className={`w-full px-4 py-2.5 rounded-xl border ${borderCol} ${
+                            darkMode ? 'bg-[#1a1636] text-white' : 'bg-transparent'
+                          } text-sm focus:outline-none focus:border-emerald-500`}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                      <p className="text-[11px] text-slate-400">
+                        🔒 API Key disimpan aman di server &amp; tidak pernah terekspos ke browser pengunjung. Anda juga bisa memasangnya lewat ENV <code className="text-emerald-300">WHATSAPP_API_KEY</code> di Vercel.
+                      </p>
+                      <button
+                        type="button"
+                        disabled={waTesting}
+                        onClick={handleTestWhatsAppApiKey}
+                        className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-xs font-bold shadow cursor-pointer transition-all"
+                      >
+                        {waTesting ? '⏳ Menguji Koneksi...' : '🧪 Tes Kirim Pesan via API Key'}
+                      </button>
+                    </div>
+                  </div>
+
                   <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[#26204a]">
                     <button
                       type="submit"
@@ -9637,7 +9792,7 @@ CREATE TABLE user_sub_menu (
                 </label>
                 <input
                   type="text"
-                  placeholder="Contoh: https://wa.me/6281288997766 atau mailto:admin@email.com..."
+                  placeholder="Contoh: https://wa.me/6282315695466 atau mailto:admin@email.com..."
                   value={contactForm.link}
                   onChange={(e) => setContactForm({ ...contactForm, link: e.target.value })}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-[#322b5e] bg-[#1a1636] text-white text-xs font-mono focus:outline-none focus:border-[#ea7c00]"

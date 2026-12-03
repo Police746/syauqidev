@@ -224,6 +224,12 @@ export interface CompanyInfo {
   footerAddress: string;
   mapEmbedUrl: string;
   simpusFinePerDay?: number;
+  whatsappNumber?: string;
+  whatsappApiProvider?: 'fonnte' | 'wablas' | 'callmebot' | 'meta' | 'custom';
+  whatsappApiKey?: string;
+  whatsappApiEndpoint?: string;
+  whatsappApiConfigured?: boolean;
+  whatsappWelcomeMessage?: string;
 }
 
 export interface DatabaseSchema {

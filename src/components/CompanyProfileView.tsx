@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import WhatsAppLiveChat from '@/components/WhatsAppLiveChat';
 import {
   ChevronLeft,
   ChevronRight,
@@ -2318,7 +2319,13 @@ export default function CompanyProfileView({ initialData }: CompanyProfileViewPr
                     </div>
 
                     <a
-                      href="https://wa.me/6281288997766?text=Halo%20SyauqiDev,%20saya%20ingin%20konsultasi%20mengenai%20paket%20website%20dan%20penambahan%20menu%20khusus"
+                      href={`https://wa.me/${(
+                        data.company.whatsappNumber ||
+                        data.company.phone ||
+                        '6282315695466'
+                      ).replace(/[^0-9]/g, '')}?text=${encodeURIComponent(
+                        'Halo SyauqiDev, saya ingin konsultasi mengenai paket website dan penambahan menu khusus'
+                      )}`}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-gradient-to-r from-[#ea7c00] to-amber-500 text-white font-extrabold text-xs sm:text-sm shadow-lg shadow-[#ea7c00]/30 hover:brightness-110 transition-all shrink-0 cursor-pointer"
@@ -2904,11 +2911,20 @@ export default function CompanyProfileView({ initialData }: CompanyProfileViewPr
       {scrolled && (
         <a
           href="#hero"
-          className="fixed right-5 bottom-5 z-40 w-12 h-12 rounded-2xl bg-gradient-to-br from-[#ea7c00] to-amber-500 text-white flex items-center justify-center shadow-xl shadow-[#ea7c00]/30 hover:-translate-y-1 transition-all"
+          aria-label="Kembali ke atas"
+          className="fixed right-5 bottom-24 z-40 w-12 h-12 rounded-2xl bg-gradient-to-br from-[#ea7c00] to-amber-500 text-white flex items-center justify-center shadow-xl shadow-[#ea7c00]/30 hover:-translate-y-1 transition-all"
         >
           <ArrowUp className="w-5 h-5" />
         </a>
       )}
+
+      {/* Floating WhatsApp Live Chat Widget (API Key + Direct WA) */}
+      <WhatsAppLiveChat
+        companyName={data.company.sitename}
+        whatsappNumber={data.company.whatsappNumber || data.company.phone}
+        apiConfigured={data.company.whatsappApiConfigured}
+        pricing={data.pricing}
+      />
 
       {/* Portfolio Lightbox Modal with Smooth Entrance & Exit */}
       {lightboxItem && (

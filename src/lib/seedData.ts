@@ -10,7 +10,7 @@ export const initialDatabase: DatabaseSchema = {
       id: 1,
       username: 'syauqi_admin',
       email: 'syauqi.informatika@devmail.id',
-      phone: '+62 812-8899-7766',
+      phone: '+62 823-1569-5466',
       image: `${DASH_IMG}/profile-img.webp`,
       password: '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi',
       role_id: 1,
@@ -140,7 +140,11 @@ export const initialDatabase: DatabaseSchema = {
       'Konsultasikan kebutuhan website bisnis atau instansi Anda langsung bersama Syauqi Abduraffi (Owner & Lead Developer SyauqiDev). Mulai dari Landing Page, Company Profile, E-Commerce, hingga Sistem Informasi Custom lengkap dengan Backend Admin & Database.',
     location: 'Jakarta & sekitarnya, Indonesia (Tersedia Remote Seluruh Indonesia / On-Site)',
     email: 'syauqi.informatika@devmail.id',
-    phone: '+62 812-8899-7766',
+    phone: '+62 823-1569-5466',
+    whatsappNumber: '+62 823-1569-5466',
+    whatsappApiProvider: 'fonnte',
+    whatsappApiKey: '',
+    whatsappApiEndpoint: '',
     openHours: 'Senin - Sabtu: 08:00 - 21:00 WIB',
     footerAddress: 'Layanan Jasa Pembuatan Website (Frontend & Backend) • Teknik Informatika — Jakarta',
     mapEmbedUrl:
@@ -891,9 +895,9 @@ export const initialDatabase: DatabaseSchema = {
     {
       id: 'contact-3',
       title: 'WhatsApp / Telepon',
-      value: '+62 812-8899-7766',
+      value: '+62 823-1569-5466',
       icon: 'phone',
-      link: 'https://wa.me/6281288997766',
+      link: 'https://wa.me/6282315695466',
       is_active: 1
     },
     {
