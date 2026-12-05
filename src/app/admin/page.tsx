@@ -2144,15 +2144,15 @@ export default function AppDashboardPage() {
     const isLoggingIn = authLoadingState === 'logging-in';
     const titleText =
       authLoadingState === 'initial'
-        ? 'Memuat Admin Suite (company_db)...'
+        ? 'Memuat Admin Suite...'
         : isLoggingIn
         ? 'Memverifikasi Kredensial & Membuka Sesi Admin...'
         : 'Mengakhiri Sesi & Mengunci Akses Admin (Logout)...';
     const subText = isLoggingOut
-      ? 'Menyimpan perubahan database & mengunci halaman agar dilarang masuk tanpa login ulang'
+      ? 'Menyimpan perubahan sistem & mengunci halaman agar dilarang masuk tanpa login ulang'
       : isLoggingIn
       ? `Selamat datang kembali, ${loggedInUser.username} (${loggedInUser.email}) — Memuat Dashboard`
-      : 'Menghubungkan 5 tabel RBAC company_db & menyinkronkan antarmuka Dark Mode';
+      : 'Memverifikasi sesi terenkripsi & menyinkronkan antarmuka Dark Mode';
 
     return (
       <div className="min-h-screen bg-[#0b091b] text-white flex flex-col items-center justify-center p-6 font-sans relative overflow-hidden">
@@ -2230,7 +2230,7 @@ export default function AppDashboardPage() {
               />
             </div>
             <div className="flex justify-between text-[11px] font-mono text-slate-400">
-              <span>company_db.user</span>
+              <span>Admin Auth • Protected</span>
               <span>{loadingProgress}%</span>
             </div>
           </div>

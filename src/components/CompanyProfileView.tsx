@@ -936,7 +936,7 @@ export default function CompanyProfileView({ initialData }: CompanyProfileViewPr
                       }`}
                     >
                       <Database className="w-3.5 h-3.5 shrink-0" />
-                      <span className="truncate">DB SQL</span>
+                      <span className="truncate">DB &amp; Security</span>
                     </button>
                   </div>
 
@@ -1006,8 +1006,8 @@ export default function CompanyProfileView({ initialData }: CompanyProfileViewPr
                             API, RBAC
                           </div>
                           <div>
-                            <span className="text-cyan-400">Database:</span> MySQL `syauqidev_db` +
-                            Admin Dashboard
+                            <span className="text-cyan-400">Database:</span> MySQL / PostgreSQL
+                            Cloud + Admin CMS
                           </div>
                         </div>
 
@@ -1029,26 +1029,47 @@ export default function CompanyProfileView({ initialData }: CompanyProfileViewPr
 
                     {heroShowcaseTab === 'database' && (
                       <div className="space-y-2.5 sm:space-y-3">
-                        <div className="flex items-center justify-between">
+                        <div className="flex items-center justify-between gap-2">
                           <span className="text-[11px] sm:text-xs font-bold text-purple-300">
-                            Skema Aktif: `syauqidev_db` (5 Tabel Utama)
+                            Arsitektur Database &amp; Keamanan Sistem
                           </span>
-                          <span className="text-[10px] sm:text-[11px] font-mono text-emerald-400">CONNECTED</span>
+                          <span className="text-[10px] sm:text-[11px] font-mono text-emerald-400 shrink-0">
+                            PROTECTED
+                          </span>
                         </div>
-                        <div className="space-y-1.5 text-xs font-mono">
+                        <div className="space-y-1.5 text-xs">
                           {[
-                            { t: '1. user', d: 'id, username, email, role_id, is_active' },
-                            { t: '2. user_role', d: 'id, role (Admin & User)' },
-                            { t: '3. user_menu', d: 'id, menu (Admin, User, Menu)' },
-                            { t: '4. user_access_menu', d: 'id, role_id, menu_id' },
-                            { t: '5. user_sub_menu', d: 'id, menu_id, title, url, icon' }
+                            {
+                              t: '1. Manajemen User & Role (RBAC)',
+                              d: 'Pemisahan akses Owner, Admin & Staff'
+                            },
+                            {
+                              t: '2. CMS Kelola Konten Mandiri',
+                              d: 'Update produk, harga & foto tanpa coding'
+                            },
+                            {
+                              t: '3. Database SQL / Cloud Terenkripsi',
+                              d: 'Data tersimpan rapi, cepat & aman'
+                            },
+                            {
+                              t: '4. Integrasi API & WhatsApp',
+                              d: 'Notifikasi order otomatis & real-time'
+                            },
+                            {
+                              t: '5. Auto Backup & SSL Security',
+                              d: 'Perlindungan data + garansi bug 30 hari'
+                            }
                           ].map((row) => (
                             <div
                               key={row.t}
-                              className="px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-white/[0.04] border border-white/10 flex items-center justify-between gap-2"
+                              className="px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-white/[0.04] border border-white/10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 sm:gap-2"
                             >
-                              <strong className="text-amber-400 text-[11px] sm:text-xs">{row.t}</strong>
-                              <span className="text-slate-400 truncate text-[10px] sm:text-[11px]">{row.d}</span>
+                              <strong className="text-amber-400 text-[11px] sm:text-xs shrink-0">
+                                {row.t}
+                              </strong>
+                              <span className="text-slate-300 sm:text-right text-[10px] sm:text-[11px] leading-snug">
+                                {row.d}
+                              </span>
                             </div>
                           ))}
                         </div>
@@ -1086,9 +1107,9 @@ export default function CompanyProfileView({ initialData }: CompanyProfileViewPr
                   sub: 'Frontend, Backend & SQL'
                 },
                 {
-                  val: '5 Tabel RBAC',
-                  label: 'Database syauqidev_db',
-                  sub: 'Live CRUD Terintegrasi'
+                  val: '100% Aman',
+                  label: 'Database & SSL Cloud',
+                  sub: 'Enkripsi, RBAC & CMS Mandiri'
                 }
               ].map((stat, idx) => (
                 <div
@@ -1242,7 +1263,7 @@ export default function CompanyProfileView({ initialData }: CompanyProfileViewPr
                           {
                             id: 'abt-3',
                             tabLabel: 'Database & Admin CMS',
-                            title: 'Integrasi Penuh dengan Database company_db & AppDashboard',
+                            title: 'Integrasi Penuh dengan Database SQL Cloud & Dashboard Admin CMS',
                             description:
                               'Setiap website dilengkapi panel kendali AppDashboard (/admin) dengan 5 tabel utama RBAC serta CMS dinamis untuk menambah/mengedit layanan, portofolio, harga, dan pesanan klien secara real-time.',
                             badge: 'Clean Architecture, RESTful API, & Keamanan Data Terjamin'
@@ -1921,7 +1942,7 @@ export default function CompanyProfileView({ initialData }: CompanyProfileViewPr
                 <div className="space-y-2.5">
                   {[
                     'Website Company Profile, Toko Online (E-Commerce) & Landing Page',
-                    'Dashboard Admin AppDashboard + Database company_db (5 Tabel RBAC)',
+                    'Dashboard Admin CMS + Database SQL Cloud & Manajemen Role (RBAC)',
                     'Desain UI/UX Pro Responsif di HP, Tablet & Desktop + Gratis Deploy'
                   ].map((item) => (
                     <div key={item} className="flex items-center gap-3 text-sm text-slate-200">
