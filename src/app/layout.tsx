@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { Plus_Jakarta_Sans, Inter, JetBrains_Mono } from 'next/font/google';
+import Loader4D from '@/components/Loader4D';
 import './globals.css';
 
 const jakarta = Plus_Jakarta_Sans({
@@ -189,6 +190,7 @@ export default function RootLayout({
         />
       </head>
       <body className="font-sans antialiased min-h-screen selection:bg-[#ea7c00] selection:text-white">
+        <Loader4D />
         {children}
       </body>
     </html>

@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import WhatsAppLiveChat from '@/components/WhatsAppLiveChat';
+import SmoothScrollReveal from '@/components/SmoothScrollReveal';
 import {
   ChevronLeft,
   ChevronRight,
@@ -184,24 +185,6 @@ export default function CompanyProfileView({ initialData }: CompanyProfileViewPr
 
   // Services Slider State
   const [serviceStartIndex, setServiceStartIndex] = useState(0);
-
-  // Initial Fullscreen Preloader & Smooth Entrance/Exit State
-  const [siteLoading, setSiteLoading] = useState<boolean>(false);
-  const [preloaderExiting, setPreloaderExiting] = useState<boolean>(false);
-  const [loadingProgress, setLoadingProgress] = useState<number>(100);
-  const [loadingStatusText, setLoadingStatusText] = useState<string>(
-    'SyauqiDev Web Engine Siap!'
-  );
-
-  useEffect(() => {
-    // Instant ready without blocking user
-    setSiteLoading(false);
-  }, []);
-
-  const handleSkipPreloader = () => {
-    setPreloaderExiting(true);
-    setSiteLoading(false);
-  };
 
   // Portfolio Filter & Lightbox State (with Smooth Entrance/Exit Animation)
   const [portfolioFilter, setPortfolioFilter] = useState<string>('All');
@@ -545,70 +528,9 @@ export default function CompanyProfileView({ initialData }: CompanyProfileViewPr
   };
 
   return (
-    <div className="min-h-screen bg-[#fcfbf9] text-[#334155] font-sans selection:bg-[#ea7c00] selection:text-white">
-      {/* Full-Screen Modern Automatic Loading Screen (Preloader) with Smooth Entrance & Exit */}
-      {siteLoading && (
-        <div
-          className={`fixed inset-0 z-[100] bg-[#070514] text-white flex flex-col items-center justify-center p-6 select-none transition-all ${
-            preloaderExiting ? 'animate-preloader-exit' : ''
-          }`}
-        >
-          {/* Ambient Radial Glowing Aura */}
-          <div
-            className="absolute inset-0 pointer-events-none opacity-40"
-            style={{
-              backgroundImage:
-                'radial-gradient(circle at 35% 35%, rgba(234, 124, 0, 0.28), transparent 45%), radial-gradient(circle at 65% 65%, rgba(139, 92, 246, 0.25), transparent 45%)'
-            }}
-          />
-
-          <div className="relative z-10 w-full max-w-sm rounded-3xl border border-[#2d2654] bg-[#110e26]/90 backdrop-blur-2xl p-8 shadow-2xl text-center space-y-6 animate-auth-card">
-            {/* Spinning Brand Rings */}
-            <div className="relative w-20 h-20 mx-auto flex items-center justify-center">
-              <div className="w-20 h-20 rounded-full border-4 border-t-transparent border-[#ea7c00] animate-spin" />
-              <div
-                className="absolute w-14 h-14 rounded-full border-4 border-b-transparent border-[#8b5cf6] animate-spin"
-                style={{ animationDirection: 'reverse', animationDuration: '0.9s' }}
-              />
-              <Rocket className="w-7 h-7 text-amber-400 absolute animate-pulse" />
-            </div>
-
-            <div className="space-y-2">
-              <span className="inline-block px-3 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-widest bg-gradient-to-r from-[#ea7c00]/20 to-[#8b5cf6]/20 text-amber-300 border border-amber-400/30">
-                ✨ SyauqiDev Digital Studio • v2026
-              </span>
-              <h2 className="text-xl font-extrabold text-white tracking-tight">
-                Memuat Pengalaman Web Pro
-              </h2>
-              <p className="text-xs text-slate-400 leading-relaxed min-h-[36px]">
-                {loadingStatusText}
-              </p>
-            </div>
-
-            {/* Glowing Shimmer Progress Bar */}
-            <div className="space-y-1.5">
-              <div className="w-full h-2.5 rounded-full bg-[#1e193d] overflow-hidden p-0.5 border border-white/10">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-[#ea7c00] via-amber-400 to-[#8b5cf6] transition-all duration-300 ease-out shadow-[0_0_12px_#ea7c00]"
-                  style={{ width: `${loadingProgress}%` }}
-                />
-              </div>
-              <div className="flex justify-between text-[11px] font-mono text-slate-400">
-                <span>Frontend &amp; Backend</span>
-                <span className="text-amber-400 font-bold">{loadingProgress}%</span>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleSkipPreloader}
-              className="text-[11px] font-semibold text-slate-400 hover:text-white underline underline-offset-4 transition-colors cursor-pointer"
-            >
-              Lewati Loading →
-            </button>
-          </div>
-        </div>
-      )}
+    <div className="min-h-screen bg-[#fcfbf9] text-[#334155] font-sans selection:bg-[#ea7c00] selection:text-white overflow-x-hidden">
+      {/* Automatic GPU Scroll Reveal Controller (Smooth Entrance & Exit) */}
+      <SmoothScrollReveal />
 
       {/* Top Scroll Reading Progress Bar */}
       <div className="fixed top-0 left-0 right-0 h-1 z-[60] bg-black/20">
@@ -825,6 +747,8 @@ export default function CompanyProfileView({ initialData }: CompanyProfileViewPr
                 <img
                   src={slide.image}
                   alt="Hero Slide"
+                  loading={index === 0 ? 'eager' : 'lazy'}
+                  decoding="async"
                   className="w-full h-full object-cover"
                 />
                 <div className="absolute inset-0 bg-gradient-to-r from-[#080711]/95 via-[#0d0b1c]/85 to-[#080711]/75" />
@@ -1224,6 +1148,8 @@ export default function CompanyProfileView({ initialData }: CompanyProfileViewPr
                     <img
                       src={data.company.aboutImage || `${STRIVE_IMG}/about/about-portrait-2.webp`}
                       alt="Profil Teknik Informatika"
+                      loading="lazy"
+                      decoding="async"
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                     />
                   </a>
@@ -1648,6 +1574,8 @@ export default function CompanyProfileView({ initialData }: CompanyProfileViewPr
                                 <img
                                   src={book.image}
                                   alt={book.title}
+                                  loading="lazy"
+                                  decoding="async"
                                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                                 />
                               </a>
@@ -2089,6 +2017,8 @@ export default function CompanyProfileView({ initialData }: CompanyProfileViewPr
                           <img
                             src={item.image}
                             alt={item.title}
+                            loading="lazy"
+                            decoding="async"
                             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                           />
                         </a>
@@ -2565,6 +2495,8 @@ export default function CompanyProfileView({ initialData }: CompanyProfileViewPr
                       <img
                         src={member.image}
                         alt={member.name}
+                        loading="lazy"
+                        decoding="async"
                         className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500"
                       />
                     </a>

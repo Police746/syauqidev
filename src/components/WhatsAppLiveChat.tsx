@@ -62,7 +62,27 @@ export default function WhatsAppLiveChat({
   pricing = []
 }: WhatsAppLiveChatProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const [isClosing, setIsClosing] = useState(false);
   const [showTeaser, setShowTeaser] = useState(true);
+
+  const handleCloseChat = () => {
+    if (!isOpen || isClosing) return;
+    setIsClosing(true);
+    setTimeout(() => {
+      setIsOpen(false);
+      setIsClosing(false);
+    }, 220);
+  };
+
+  const handleToggleChat = () => {
+    setShowTeaser(false);
+    if (isOpen) {
+      handleCloseChat();
+    } else {
+      setIsClosing(false);
+      setIsOpen(true);
+    }
+  };
   const [name, setName] = useState('');
   const [senderPhone, setSenderPhone] = useState('');
   const [selectedTopic, setSelectedTopic] = useState('Konsultasi Website');
@@ -320,7 +340,9 @@ export default function WhatsAppLiveChat({
         <div
           role="dialog"
           aria-label="Live Chat WhatsApp SyauqiDev"
-          className="w-[calc(100vw-2.5rem)] sm:w-[395px] max-h-[82vh] bg-white rounded-3xl shadow-2xl shadow-black/25 border border-emerald-900/15 overflow-hidden flex flex-col animate-modal-card-in"
+          className={`w-[calc(100vw-2rem)] sm:w-[395px] max-h-[80dvh] bg-white rounded-3xl shadow-2xl shadow-black/25 border border-emerald-900/15 overflow-hidden flex flex-col ${
+            isClosing ? 'animate-modal-card-out' : 'animate-modal-card-in'
+          }`}
         >
           {/* WhatsApp Header */}
           <div className="bg-gradient-to-r from-[#075E54] via-[#0e7a6d] to-[#128C7E] px-4 py-3.5 text-white flex items-center justify-between gap-3 shrink-0">
@@ -361,7 +383,7 @@ export default function WhatsAppLiveChat({
 
             <button
               type="button"
-              onClick={() => setIsOpen(false)}
+              onClick={handleCloseChat}
               aria-label="Tutup Live Chat"
               className="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors cursor-pointer shrink-0"
             >
@@ -555,10 +577,7 @@ export default function WhatsAppLiveChat({
       {/* Floating WhatsApp Trigger Button */}
       <button
         type="button"
-        onClick={() => {
-          setIsOpen((prev) => !prev);
-          setShowTeaser(false);
-        }}
+        onClick={handleToggleChat}
         aria-label="Buka Live Chat WhatsApp"
         className="group relative inline-flex items-center gap-2.5 px-4 sm:px-5 h-14 rounded-full bg-gradient-to-r from-[#128C7E] via-[#1ea855] to-[#25D366] text-white font-extrabold text-xs sm:text-sm shadow-2xl shadow-emerald-600/40 hover:scale-105 active:scale-95 transition-all cursor-pointer border-2 border-white/25"
       >
