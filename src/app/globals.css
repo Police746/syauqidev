@@ -798,6 +798,266 @@ body {
   transform: perspective(1200px) translate3d(0, -18px, 0) scale3d(0.99, 0.99, 1);
 }
 
+/* ==========================================================================
+   PRO PAGINATION, DIRECTIONAL ENTER/EXIT & STAGGER CARD TRANSITIONS
+   GPU-Composited (transform + opacity) for silky 60/120fps motion
+   ========================================================================== */
+
+@keyframes gridExitLeft {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-28px, 0, 0) scale3d(0.985, 0.985, 1);
+  }
+}
+
+@keyframes gridExitRight {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(28px, 0, 0) scale3d(0.985, 0.985, 1);
+  }
+}
+
+@keyframes gridExitScale {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0) scale3d(0.975, 0.975, 1);
+  }
+}
+
+@keyframes cardEnterFromRight {
+  0% {
+    opacity: 0;
+    transform: translate3d(28px, 10px, 0) scale3d(0.975, 0.975, 1);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+  }
+}
+
+@keyframes cardEnterFromLeft {
+  0% {
+    opacity: 0;
+    transform: translate3d(-28px, 10px, 0) scale3d(0.975, 0.975, 1);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+  }
+}
+
+@keyframes cardEnterFilter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale3d(0.968, 0.968, 1);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+  }
+}
+
+@keyframes skillBarFill {
+  0% {
+    transform: scaleX(0);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes receiptSlideIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0) scale3d(0.97, 0.97, 1);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+  }
+}
+
+@keyframes receiptSlideOut {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(20px, 0, 0) scale3d(0.95, 0.95, 1);
+  }
+}
+
+@keyframes autoPageProgress {
+  0% {
+    transform: scaleX(0);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes priceValuePop {
+  0% {
+    transform: scale(0.94);
+    opacity: 0.7;
+  }
+  60% {
+    transform: scale(1.04);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes toastBannerSlideIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -12px, 0) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes toastBannerSlideOut {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0) scale(0.98);
+  }
+}
+
+.paginated-grid-exit-next {
+  animation: gridExitLeft 0.22s cubic-bezier(0.4, 0, 1, 1) forwards;
+  pointer-events: none;
+  will-change: opacity, transform;
+}
+
+.paginated-grid-exit-prev {
+  animation: gridExitRight 0.22s cubic-bezier(0.4, 0, 1, 1) forwards;
+  pointer-events: none;
+  will-change: opacity, transform;
+}
+
+.paginated-grid-exit-filter {
+  animation: gridExitScale 0.2s cubic-bezier(0.4, 0, 1, 1) forwards;
+  pointer-events: none;
+  will-change: opacity, transform;
+}
+
+.paginated-card-enter-next {
+  opacity: 0;
+  animation: cardEnterFromRight 0.46s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: opacity, transform;
+}
+
+.paginated-card-enter-prev {
+  opacity: 0;
+  animation: cardEnterFromLeft 0.46s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: opacity, transform;
+}
+
+.paginated-card-enter-filter {
+  opacity: 0;
+  animation: cardEnterFilter 0.44s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: opacity, transform;
+}
+
+.skill-bar-animate {
+  transform-origin: left center;
+  animation: skillBarFill 0.72s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-receipt-in {
+  animation: receiptSlideIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-receipt-out {
+  animation: receiptSlideOut 0.22s cubic-bezier(0.4, 0, 1, 1) forwards;
+  pointer-events: none;
+}
+
+.animate-auto-progress {
+  transform-origin: left center;
+  animation-name: autoPageProgress;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+.animate-price-pop {
+  animation: priceValuePop 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-toast-banner-in {
+  animation: toastBannerSlideIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-toast-banner-out {
+  animation: toastBannerSlideOut 0.22s cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+/* Pro Custom Range Slider for Estimator */
+.pro-range-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 8px;
+  border-radius: 9999px;
+  outline: none;
+  cursor: pointer;
+}
+
+.pro-range-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  background: linear-gradient(135deg, #fb923c, #ea7c00);
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 2px 10px rgba(234, 124, 0, 0.55);
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease;
+}
+
+.pro-range-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.16);
+  box-shadow: 0 0 0 6px rgba(234, 124, 0, 0.22);
+}
+
+.pro-range-slider::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  background: linear-gradient(135deg, #fb923c, #ea7c00);
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 2px 10px rgba(234, 124, 0, 0.55);
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease;
+}
+
+.pro-range-slider::-moz-range-thumb:hover {
+  transform: scale(1.16);
+  box-shadow: 0 0 0 6px rgba(234, 124, 0, 0.22);
+}
+
 /* Respect User Reduced-Motion Preference (Accessibility + 100% Performance) */
 @media (prefers-reduced-motion: reduce) {
   .loader-4d-overlay,
@@ -806,8 +1066,23 @@ body {
   .tesseract-inner,
   .orbit-ring-4d,
   .core-pulse-4d,
-  .animate-page-enter {
+  .animate-page-enter,
+  .paginated-grid-exit-next,
+  .paginated-grid-exit-prev,
+  .paginated-grid-exit-filter,
+  .paginated-card-enter-next,
+  .paginated-card-enter-prev,
+  .paginated-card-enter-filter,
+  .skill-bar-animate,
+  .animate-receipt-in,
+  .animate-receipt-out,
+  .animate-auto-progress,
+  .animate-price-pop,
+  .animate-toast-banner-in,
+  .animate-toast-banner-out {
     animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
   }
   .reveal-4d,
   .reveal-4d.is-visible,

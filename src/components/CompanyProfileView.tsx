@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import Link from 'next/link';
 import WhatsAppLiveChat from '@/components/WhatsAppLiveChat';
 import SmoothScrollReveal from '@/components/SmoothScrollReveal';
+import ProPagination from '@/components/ProPagination';
 import {
   ChevronLeft,
   ChevronRight,
@@ -23,6 +24,7 @@ import {
   Star,
   Sparkles,
   Plus,
+  Minus,
   Link2,
   HelpCircle,
   CreditCard,
@@ -157,8 +159,16 @@ export default function CompanyProfileView({ initialData }: CompanyProfileViewPr
   // About Section Interactive Tab Index
   const [aboutTabIdx, setAboutTabIdx] = useState<number>(0);
 
-  // Skills Category Filter
+  // Skills Category Filter & Automatic Pagination State
   const [skillFilter, setSkillFilter] = useState<string>('Semua');
+  const [skillPage, setSkillPage] = useState<number>(1);
+  const [skillPerPage, setSkillPerPage] = useState<number>(6);
+  const [skillAnim, setSkillAnim] = useState<
+    'idle' | 'exit-next' | 'exit-prev' | 'exit-filter' | 'enter-next' | 'enter-prev' | 'enter-filter'
+  >('idle');
+  const [skillRenderKey, setSkillRenderKey] = useState<number>(0);
+  const skillTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const skillsGridTopRef = useRef<HTMLDivElement | null>(null);
 
   // Interactive Live Web Package & Project Estimator Simulator State
   const [simpusBooks, setSimpusBooks] = useState<SimpusBookItem[]>(
@@ -168,6 +178,18 @@ export default function CompanyProfileView({ initialData }: CompanyProfileViewPr
   );
   const [simpusSearch, setSimpusSearch] = useState('');
   const [simpusCat, setSimpusCat] = useState<string>('Semua');
+  const [simpusPage, setSimpusPage] = useState<number>(1);
+  const [simpusPerPage, setSimpusPerPage] = useState<number>(4);
+  const [simpusAnim, setSimpusAnim] = useState<
+    'idle' | 'exit-next' | 'exit-prev' | 'exit-filter' | 'enter-next' | 'enter-prev' | 'enter-filter'
+  >('idle');
+  const [simpusRenderKey, setSimpusRenderKey] = useState<number>(0);
+  const [simpusAutoPlay, setSimpusAutoPlay] = useState<boolean>(false);
+  const [simpusHovered, setSimpusHovered] = useState<boolean>(false);
+  const [simpusAutoCycleKey, setSimpusAutoCycleKey] = useState<number>(0);
+  const simpusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const simpusCatalogTopRef = useRef<HTMLDivElement | null>(null);
+  const [removingReceiptIds, setRemovingReceiptIds] = useState<string[]>([]);
   const [borrowedReceipts, setBorrowedReceipts] = useState<
     Array<{ id: string; bookId?: string; title: string; code: string; borrower: string; dueDate: string }>
   >([
@@ -182,23 +204,28 @@ export default function CompanyProfileView({ initialData }: CompanyProfileViewPr
   ]);
   const [lateDaysSim, setLateDaysSim] = useState<number>(2);
   const [simpusToast, setSimpusToast] = useState<string | null>(null);
+  const [simpusToastExiting, setSimpusToastExiting] = useState<boolean>(false);
+  const simpusToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const simpusToastExitRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Services Slider State
   const [serviceStartIndex, setServiceStartIndex] = useState(0);
 
-  // Portfolio Filter & Lightbox State (with Smooth Entrance/Exit Animation)
+  // Portfolio Filter, Automatic Pagination & Lightbox State
   const [portfolioFilter, setPortfolioFilter] = useState<string>('All');
-  const [portfolioAnim, setPortfolioAnim] = useState<'enter' | 'exit'>('enter');
+  const [portfolioPage, setPortfolioPage] = useState<number>(1);
+  const [portfolioPerPage, setPortfolioPerPage] = useState<number>(3);
+  const [portfolioAnim, setPortfolioAnim] = useState<
+    'idle' | 'exit-next' | 'exit-prev' | 'exit-filter' | 'enter-next' | 'enter-prev' | 'enter-filter'
+  >('idle');
+  const [portfolioRenderKey, setPortfolioRenderKey] = useState<number>(0);
+  const [portfolioAutoPlay, setPortfolioAutoPlay] = useState<boolean>(true);
+  const [portfolioHovered, setPortfolioHovered] = useState<boolean>(false);
+  const [portfolioAutoCycleKey, setPortfolioAutoCycleKey] = useState<number>(0);
+  const portfolioTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const portfolioGridTopRef = useRef<HTMLDivElement | null>(null);
   const [lightboxItem, setLightboxItem] = useState<PortfolioItem | null>(null);
-
-  const handlePortfolioFilterChange = (cat: string) => {
-    if (cat === portfolioFilter) return;
-    setPortfolioAnim('exit');
-    setTimeout(() => {
-      setPortfolioFilter(cat);
-      setPortfolioAnim('enter');
-    }, 180);
-  };
+  const [lightboxClosing, setLightboxClosing] = useState<boolean>(false);
 
   // FAQ Tabs & Accordion State
   const [faqTab, setFaqTab] = useState<'general' | 'pricing' | 'support'>('general');
@@ -206,9 +233,82 @@ export default function CompanyProfileView({ initialData }: CompanyProfileViewPr
 
   // Order Modal State
   const [selectedPlan, setSelectedPlan] = useState<PricingPlan | null>(null);
+  const [orderModalClosing, setOrderModalClosing] = useState<boolean>(false);
   const [orderForm, setOrderForm] = useState({ name: '', email: '' });
   const [orderSubmitting, setOrderSubmitting] = useState(false);
   const [orderSuccess, setOrderSuccess] = useState<string | null>(null);
+
+  const closeLightbox = useCallback(() => {
+    setLightboxClosing(true);
+    setTimeout(() => {
+      setLightboxItem(null);
+      setLightboxClosing(false);
+    }, 210);
+  }, []);
+
+  const closeOrderModal = useCallback(() => {
+    setOrderModalClosing(true);
+    setTimeout(() => {
+      setSelectedPlan(null);
+      setOrderModalClosing(false);
+    }, 210);
+  }, []);
+
+  // Keyboard Escape handler for modals
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (lightboxItem && !lightboxClosing) closeLightbox();
+        if (selectedPlan && !orderModalClosing) closeOrderModal();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [lightboxItem, lightboxClosing, selectedPlan, orderModalClosing, closeLightbox, closeOrderModal]);
+
+  // Cleanup animation timers on unmount
+  useEffect(() => {
+    return () => {
+      if (skillTimerRef.current) clearTimeout(skillTimerRef.current);
+      if (simpusTimerRef.current) clearTimeout(simpusTimerRef.current);
+      if (portfolioTimerRef.current) clearTimeout(portfolioTimerRef.current);
+      if (simpusToastTimerRef.current) clearTimeout(simpusToastTimerRef.current);
+      if (simpusToastExitRef.current) clearTimeout(simpusToastExitRef.current);
+    };
+  }, []);
+
+  const showSimpusToast = useCallback((message: string) => {
+    if (simpusToastTimerRef.current) clearTimeout(simpusToastTimerRef.current);
+    if (simpusToastExitRef.current) clearTimeout(simpusToastExitRef.current);
+    setSimpusToastExiting(false);
+    setSimpusToast(message);
+    simpusToastTimerRef.current = setTimeout(() => {
+      setSimpusToastExiting(true);
+      simpusToastExitRef.current = setTimeout(() => {
+        setSimpusToast(null);
+        setSimpusToastExiting(false);
+      }, 220);
+    }, 4200);
+  }, []);
+
+  const dismissSimpusToast = useCallback(() => {
+    if (simpusToastTimerRef.current) clearTimeout(simpusToastTimerRef.current);
+    if (simpusToastExitRef.current) clearTimeout(simpusToastExitRef.current);
+    setSimpusToastExiting(true);
+    simpusToastExitRef.current = setTimeout(() => {
+      setSimpusToast(null);
+      setSimpusToastExiting(false);
+    }, 220);
+  }, []);
+
+  const scrollToElementIfAbove = (el: HTMLElement | null, offset = 104) => {
+    if (!el || typeof window === 'undefined') return;
+    const rect = el.getBoundingClientRect();
+    if (rect.top < 0 || rect.top > window.innerHeight * 0.65) {
+      const targetY = window.scrollY + rect.top - offset;
+      window.scrollTo({ top: Math.max(0, targetY), behavior: 'smooth' });
+    }
+  };
 
   // Contact Form State
   const [contactForm, setContactForm] = useState({
@@ -343,19 +443,176 @@ export default function CompanyProfileView({ initialData }: CompanyProfileViewPr
     }
   };
 
-  const filteredSkills =
-    skillFilter === 'Semua'
-      ? data.skills || []
-      : (data.skills || []).filter((s) => s.category === skillFilter);
+  // ==================== SKILLS: FILTER & AUTOMATIC PAGINATION ====================
+  const skillCategories = useMemo(
+    () =>
+      Array.from(
+        new Set([
+          'Semua',
+          ...(data.skills || []).map((s) => s.category).filter(Boolean),
+          'Frontend & Web Modern',
+          'Backend & Programming',
+          'Database & Tools'
+        ])
+      ),
+    [data.skills]
+  );
 
-  const filteredSimpusBooks = simpusBooks.filter((b) => {
-    const matchCat = simpusCat === 'Semua' || b.category === simpusCat;
-    const matchSearch =
-      b.title.toLowerCase().includes(simpusSearch.toLowerCase()) ||
-      b.author.toLowerCase().includes(simpusSearch.toLowerCase()) ||
-      b.code.toLowerCase().includes(simpusSearch.toLowerCase());
-    return matchCat && matchSearch;
-  });
+  const filteredSkills = useMemo(
+    () =>
+      skillFilter === 'Semua'
+        ? data.skills || []
+        : (data.skills || []).filter((s) => s.category === skillFilter),
+    [data.skills, skillFilter]
+  );
+
+  const skillEffectivePerPage = skillPerPage <= 0 ? Math.max(filteredSkills.length, 1) : skillPerPage;
+  const skillTotalPages = Math.max(1, Math.ceil(filteredSkills.length / skillEffectivePerPage));
+  const safeSkillPage = Math.min(Math.max(1, skillPage), skillTotalPages);
+  const paginatedSkills = useMemo(() => {
+    if (skillPerPage <= 0) return filteredSkills;
+    const start = (safeSkillPage - 1) * skillPerPage;
+    return filteredSkills.slice(start, start + skillPerPage);
+  }, [filteredSkills, safeSkillPage, skillPerPage]);
+
+  const handleSkillFilterChange = (cat: string) => {
+    if (cat === skillFilter) return;
+    if (skillTimerRef.current) clearTimeout(skillTimerRef.current);
+    setSkillAnim('exit-filter');
+    skillTimerRef.current = setTimeout(() => {
+      setSkillFilter(cat);
+      setSkillPage(1);
+      setSkillRenderKey((k) => k + 1);
+      setSkillAnim('enter-filter');
+    }, 190);
+  };
+
+  const handleSkillPageChange = (page: number, direction: 'next' | 'prev' = 'next') => {
+    const clamped = Math.min(Math.max(1, page), skillTotalPages);
+    if (clamped === safeSkillPage) return;
+    if (skillTimerRef.current) clearTimeout(skillTimerRef.current);
+    setSkillAnim(direction === 'next' ? 'exit-next' : 'exit-prev');
+    skillTimerRef.current = setTimeout(() => {
+      setSkillPage(clamped);
+      setSkillRenderKey((k) => k + 1);
+      setSkillAnim(direction === 'next' ? 'enter-next' : 'enter-prev');
+      scrollToElementIfAbove(skillsGridTopRef.current, 110);
+    }, 200);
+  };
+
+  const handleSkillPerPageChange = (count: number) => {
+    if (count === skillPerPage) return;
+    if (skillTimerRef.current) clearTimeout(skillTimerRef.current);
+    setSkillAnim('exit-filter');
+    skillTimerRef.current = setTimeout(() => {
+      setSkillPerPage(count);
+      setSkillPage(1);
+      setSkillRenderKey((k) => k + 1);
+      setSkillAnim('enter-filter');
+    }, 190);
+  };
+
+  // ==================== KATALOG PAKET WEBSITE: FILTER & AUTOMATIC PAGINATION ====================
+  const simpusCategories = useMemo(
+    () =>
+      Array.from(
+        new Set(['Semua', ...simpusBooks.map((b) => b.category).filter(Boolean)])
+      ),
+    [simpusBooks]
+  );
+
+  const filteredSimpusBooks = useMemo(() => {
+    const q = simpusSearch.trim().toLowerCase();
+    return simpusBooks.filter((b) => {
+      const matchCat = simpusCat === 'Semua' || b.category === simpusCat;
+      if (!q) return matchCat;
+      const matchSearch =
+        b.title.toLowerCase().includes(q) ||
+        b.author.toLowerCase().includes(q) ||
+        b.code.toLowerCase().includes(q) ||
+        b.category.toLowerCase().includes(q);
+      return matchCat && matchSearch;
+    });
+  }, [simpusBooks, simpusCat, simpusSearch]);
+
+  const simpusEffectivePerPage =
+    simpusPerPage <= 0 ? Math.max(filteredSimpusBooks.length, 1) : simpusPerPage;
+  const simpusTotalPages = Math.max(1, Math.ceil(filteredSimpusBooks.length / simpusEffectivePerPage));
+  const safeSimpusPage = Math.min(Math.max(1, simpusPage), simpusTotalPages);
+  const paginatedSimpusBooks = useMemo(() => {
+    if (simpusPerPage <= 0) return filteredSimpusBooks;
+    const start = (safeSimpusPage - 1) * simpusPerPage;
+    return filteredSimpusBooks.slice(start, start + simpusPerPage);
+  }, [filteredSimpusBooks, safeSimpusPage, simpusPerPage]);
+
+  // Clamp page automatically when data shrinks
+  useEffect(() => {
+    if (simpusPage > simpusTotalPages) {
+      setSimpusPage(simpusTotalPages);
+    }
+  }, [simpusPage, simpusTotalPages]);
+
+  const handleSimpusCatChange = (cat: string) => {
+    if (cat === simpusCat) return;
+    if (simpusTimerRef.current) clearTimeout(simpusTimerRef.current);
+    setSimpusAnim('exit-filter');
+    simpusTimerRef.current = setTimeout(() => {
+      setSimpusCat(cat);
+      setSimpusPage(1);
+      setSimpusRenderKey((k) => k + 1);
+      setSimpusAnim('enter-filter');
+    }, 190);
+  };
+
+  const handleSimpusSearchChange = (value: string) => {
+    setSimpusSearch(value);
+    setSimpusPage(1);
+    setSimpusRenderKey((k) => k + 1);
+    setSimpusAnim('enter-filter');
+  };
+
+  const handleSimpusPageChange = useCallback(
+    (page: number, direction: 'next' | 'prev' = 'next', shouldScroll = true) => {
+      const clamped = Math.min(Math.max(1, page), simpusTotalPages);
+      if (clamped === safeSimpusPage) return;
+      if (simpusTimerRef.current) clearTimeout(simpusTimerRef.current);
+      setSimpusAnim(direction === 'next' ? 'exit-next' : 'exit-prev');
+      simpusTimerRef.current = setTimeout(() => {
+        setSimpusPage(clamped);
+        setSimpusRenderKey((k) => k + 1);
+        setSimpusAutoCycleKey((c) => c + 1);
+        setSimpusAnim(direction === 'next' ? 'enter-next' : 'enter-prev');
+        if (shouldScroll) {
+          scrollToElementIfAbove(simpusCatalogTopRef.current, 108);
+        }
+      }, 200);
+    },
+    [safeSimpusPage, simpusTotalPages]
+  );
+
+  const handleSimpusPerPageChange = (count: number) => {
+    if (count === simpusPerPage) return;
+    if (simpusTimerRef.current) clearTimeout(simpusTimerRef.current);
+    setSimpusAnim('exit-filter');
+    simpusTimerRef.current = setTimeout(() => {
+      setSimpusPerPage(count);
+      setSimpusPage(1);
+      setSimpusRenderKey((k) => k + 1);
+      setSimpusAnim('enter-filter');
+    }, 190);
+  };
+
+  // Optional Auto-Slide for Catalog (pauses on hover, search, or single page)
+  useEffect(() => {
+    if (!simpusAutoPlay || simpusHovered || simpusTotalPages <= 1 || simpusSearch.trim().length > 0) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      const next = safeSimpusPage >= simpusTotalPages ? 1 : safeSimpusPage + 1;
+      handleSimpusPageChange(next, 'next', false);
+    }, 6800);
+    return () => clearTimeout(timer);
+  }, [simpusAutoPlay, simpusHovered, simpusTotalPages, simpusSearch, safeSimpusPage, handleSimpusPageChange]);
 
   const handleBorrowSimpusBook = (book: SimpusBookItem) => {
     if (book.stock <= 0) return;
@@ -376,34 +633,32 @@ export default function CompanyProfileView({ initialData }: CompanyProfileViewPr
       },
       ...prev
     ]);
-    setSimpusToast(
+    showSimpusToast(
       `Berhasil memilih paket "${book.title}" (${trxId})! Slot pengerjaan otomatis tercatat di simulasi order.`
     );
-    setTimeout(() => setSimpusToast(null), 4000);
   };
 
   const handleRemoveReceipt = (receiptId: string) => {
     const target = borrowedReceipts.find((r) => r.id === receiptId);
-    if (!target) return;
+    if (!target || removingReceiptIds.includes(receiptId)) return;
 
-    // Restore stock to simpusBooks (+1)
-    setSimpusBooks((prev) =>
-      prev.map((item) =>
-        (target.bookId && item.id === target.bookId) ||
-        item.code === target.code ||
-        item.title === target.title
-          ? { ...item, stock: item.stock + 1 }
-          : item
-      )
-    );
-
-    // Remove from borrowedReceipts
-    setBorrowedReceipts((prev) => prev.filter((r) => r.id !== receiptId));
-
-    setSimpusToast(
-      `Pilihan paket "${target.title}" (${target.id}) telah dibatalkan / dihapus dari simulasi order.`
-    );
-    setTimeout(() => setSimpusToast(null), 4000);
+    setRemovingReceiptIds((prev) => [...prev, receiptId]);
+    setTimeout(() => {
+      setSimpusBooks((prev) =>
+        prev.map((item) =>
+          (target.bookId && item.id === target.bookId) ||
+          item.code === target.code ||
+          item.title === target.title
+            ? { ...item, stock: item.stock + 1 }
+            : item
+        )
+      );
+      setBorrowedReceipts((prev) => prev.filter((r) => r.id !== receiptId));
+      setRemovingReceiptIds((prev) => prev.filter((id) => id !== receiptId));
+      showSimpusToast(
+        `Pilihan paket "${target.title}" (${target.id}) telah dibatalkan / dihapus dari simulasi order.`
+      );
+    }, 200);
   };
 
   const handleToggleSimpusBook = (book: SimpusBookItem) => {
@@ -411,17 +666,14 @@ export default function CompanyProfileView({ initialData }: CompanyProfileViewPr
       (r) => (r.bookId && r.bookId === book.id) || r.code === book.code || r.title === book.title
     );
     if (existing) {
-      // Engga jadi pilih / batal
       handleRemoveReceipt(existing.id);
     } else {
-      // Pilih / nambah
       handleBorrowSimpusBook(book);
     }
   };
 
   const handleClearAllReceipts = () => {
     if (borrowedReceipts.length === 0) return;
-    // Restore stock for all
     setSimpusBooks((prev) =>
       prev.map((item) => {
         const count = borrowedReceipts.filter(
@@ -431,18 +683,121 @@ export default function CompanyProfileView({ initialData }: CompanyProfileViewPr
       })
     );
     setBorrowedReceipts([]);
-    setSimpusToast('Semua pilihan paket di simulasi order berhasil dibatalkan.');
-    setTimeout(() => setSimpusToast(null), 4000);
+    setRemovingReceiptIds([]);
+    showSimpusToast('Semua pilihan paket di simulasi order berhasil dibatalkan.');
   };
 
-  const filteredPortfolio =
-    portfolioFilter === 'All'
-      ? data.portfolio
-      : data.portfolio.filter((item) => {
-          const itemCat = (item.category || '').toLowerCase().trim();
-          const filterCat = portfolioFilter.toLowerCase().trim();
-          return itemCat === filterCat || itemCat.includes(filterCat) || filterCat.includes(itemCat);
-        });
+  // ==================== PORTFOLIO: FILTER & AUTOMATIC PAGINATION ====================
+  const portfolioCategories = useMemo(
+    () =>
+      Array.from(
+        new Set(['All', ...data.portfolio.map((p) => p.category).filter(Boolean)])
+      ),
+    [data.portfolio]
+  );
+
+  const matchPortfolioCategory = useCallback((itemCatRaw: string, filterRaw: string) => {
+    if (filterRaw === 'All') return true;
+    const itemCat = (itemCatRaw || '').toLowerCase().trim();
+    const filterCat = filterRaw.toLowerCase().trim();
+    return itemCat === filterCat || itemCat.includes(filterCat) || filterCat.includes(itemCat);
+  }, []);
+
+  const filteredPortfolio = useMemo(
+    () => data.portfolio.filter((item) => matchPortfolioCategory(item.category, portfolioFilter)),
+    [data.portfolio, portfolioFilter, matchPortfolioCategory]
+  );
+
+  const portfolioEffectivePerPage =
+    portfolioPerPage <= 0 ? Math.max(filteredPortfolio.length, 1) : portfolioPerPage;
+  const portfolioTotalPages = Math.max(1, Math.ceil(filteredPortfolio.length / portfolioEffectivePerPage));
+  const safePortfolioPage = Math.min(Math.max(1, portfolioPage), portfolioTotalPages);
+  const paginatedPortfolio = useMemo(() => {
+    if (portfolioPerPage <= 0) return filteredPortfolio;
+    const start = (safePortfolioPage - 1) * portfolioPerPage;
+    return filteredPortfolio.slice(start, start + portfolioPerPage);
+  }, [filteredPortfolio, safePortfolioPage, portfolioPerPage]);
+
+  useEffect(() => {
+    if (portfolioPage > portfolioTotalPages) {
+      setPortfolioPage(portfolioTotalPages);
+    }
+  }, [portfolioPage, portfolioTotalPages]);
+
+  const handlePortfolioFilterChange = (cat: string) => {
+    if (cat === portfolioFilter) return;
+    if (portfolioTimerRef.current) clearTimeout(portfolioTimerRef.current);
+    setPortfolioAnim('exit-filter');
+    portfolioTimerRef.current = setTimeout(() => {
+      setPortfolioFilter(cat);
+      setPortfolioPage(1);
+      setPortfolioRenderKey((k) => k + 1);
+      setPortfolioAutoCycleKey((c) => c + 1);
+      setPortfolioAnim('enter-filter');
+    }, 190);
+  };
+
+  const handlePortfolioPageChange = useCallback(
+    (page: number, direction: 'next' | 'prev' = 'next', shouldScroll = true) => {
+      const clamped = Math.min(Math.max(1, page), portfolioTotalPages);
+      if (clamped === safePortfolioPage) return;
+      if (portfolioTimerRef.current) clearTimeout(portfolioTimerRef.current);
+      setPortfolioAnim(direction === 'next' ? 'exit-next' : 'exit-prev');
+      portfolioTimerRef.current = setTimeout(() => {
+        setPortfolioPage(clamped);
+        setPortfolioRenderKey((k) => k + 1);
+        setPortfolioAutoCycleKey((c) => c + 1);
+        setPortfolioAnim(direction === 'next' ? 'enter-next' : 'enter-prev');
+        if (shouldScroll) {
+          scrollToElementIfAbove(portfolioGridTopRef.current, 112);
+        }
+      }, 200);
+    },
+    [safePortfolioPage, portfolioTotalPages]
+  );
+
+  const handlePortfolioPerPageChange = (count: number) => {
+    if (count === portfolioPerPage) return;
+    if (portfolioTimerRef.current) clearTimeout(portfolioTimerRef.current);
+    setPortfolioAnim('exit-filter');
+    portfolioTimerRef.current = setTimeout(() => {
+      setPortfolioPerPage(count);
+      setPortfolioPage(1);
+      setPortfolioRenderKey((k) => k + 1);
+      setPortfolioAutoCycleKey((c) => c + 1);
+      setPortfolioAnim('enter-filter');
+    }, 190);
+  };
+
+  // Gentle automatic pagination for Portfolio (pauses on hover, lightbox open, or single page)
+  useEffect(() => {
+    if (!portfolioAutoPlay || portfolioHovered || Boolean(lightboxItem) || portfolioTotalPages <= 1) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      const next = safePortfolioPage >= portfolioTotalPages ? 1 : safePortfolioPage + 1;
+      handlePortfolioPageChange(next, 'next', false);
+    }, 7000);
+    return () => clearTimeout(timer);
+  }, [portfolioAutoPlay, portfolioHovered, lightboxItem, portfolioTotalPages, safePortfolioPage, handlePortfolioPageChange]);
+
+  const getGridAnimClass = (
+    state: 'idle' | 'exit-next' | 'exit-prev' | 'exit-filter' | 'enter-next' | 'enter-prev' | 'enter-filter'
+  ) => {
+    if (state === 'exit-next') return 'paginated-grid-exit-next';
+    if (state === 'exit-prev') return 'paginated-grid-exit-prev';
+    if (state === 'exit-filter') return 'paginated-grid-exit-filter';
+    return '';
+  };
+
+  const getCardAnimClass = (
+    state: 'idle' | 'exit-next' | 'exit-prev' | 'exit-filter' | 'enter-next' | 'enter-prev' | 'enter-filter'
+  ) => {
+    if (state === 'enter-next') return 'paginated-card-enter-next';
+    if (state === 'enter-prev') return 'paginated-card-enter-prev';
+    if (state === 'enter-filter') return 'paginated-card-enter-filter';
+    return '';
+  };
 
   const filteredFaqs = data.faqs.filter((f) => f.category === faqTab);
 
@@ -1371,135 +1726,203 @@ export default function CompanyProfileView({ initialData }: CompanyProfileViewPr
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(234,124,0,0.12),transparent_45%),radial-gradient(circle_at_bottom_right,rgba(139,92,246,0.14),transparent_45%)]" />
 
           <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 pb-12">
-              <div>
-                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#ea7c00]/20 border border-[#ea7c00]/40 text-amber-300 text-xs font-extrabold uppercase tracking-wider mb-3">
-                  <Terminal className="w-4 h-4" />
-                  <span>Technical Skills • Spesialis Jasa Pembuatan Website</span>
+            <div className="flex flex-col gap-7 pb-10">
+              <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+                <div>
+                  <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#ea7c00]/20 border border-[#ea7c00]/40 text-amber-300 text-xs font-extrabold uppercase tracking-wider mb-3">
+                    <Terminal className="w-4 h-4" />
+                    <span>Technical Skills • Spesialis Jasa Pembuatan Website</span>
+                  </div>
+                  <h2 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight font-display">
+                    Keahlian Pemrograman Frontend, Backend &amp; Database
+                  </h2>
+                  <p className="text-slate-400 text-sm sm:text-base mt-2 max-w-2xl">
+                    Seluruh daftar keahlian teknologi di bawah ini tersimpan di database dan dapat ditambah atau
+                    diperbarui secara langsung melalui menu{' '}
+                    <strong className="text-white">Skills Frontend &amp; Backend</strong> di AppDashboard.
+                  </p>
                 </div>
-                <h2 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight font-display">
-                  Keahlian Pemrograman Frontend, Backend &amp; Database
-                </h2>
-                <p className="text-slate-400 text-sm sm:text-base mt-2 max-w-2xl">
-                  Seluruh daftar keahlian teknologi di bawah ini tersimpan di database dan dapat ditambah atau
-                  diperbarui secara langsung melalui menu{' '}
-                  <strong className="text-white">Skills Frontend &amp; Backend</strong> di AppDashboard.
-                </p>
+
+                <div className="inline-flex items-center gap-2.5 self-start lg:self-auto px-4 py-2.5 rounded-2xl bg-white/[0.06] border border-white/10 text-xs font-bold text-slate-200 backdrop-blur-md">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                  <span>{(data.skills || []).length} Keahlian Terverifikasi</span>
+                </div>
               </div>
 
-              {/* Filter Kategori Skill (Dinamis mengikuti kategori bawaan & kategori baru dari Admin) */}
-              <div className="flex flex-wrap gap-2">
-                {Array.from(
-                  new Set([
-                    'Semua',
-                    ...(data.skills || []).map((s) => s.category).filter(Boolean),
-                    'Frontend & Web Modern',
-                    'Backend & Programming',
-                    'Database & Tools'
-                  ])
-                ).map((cat) => {
+              {/* Filter Kategori Skill dengan Badge Jumlah */}
+              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+                {skillCategories.map((cat) => {
                   const active = skillFilter === cat;
+                  const count =
+                    cat === 'Semua'
+                      ? (data.skills || []).length
+                      : (data.skills || []).filter((s) => s.category === cat).length;
                   return (
                     <button
                       key={cat}
                       type="button"
-                      onClick={() => setSkillFilter(cat)}
-                      className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+                      onClick={() => handleSkillFilterChange(cat)}
+                      className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition-all duration-200 cursor-pointer active:scale-95 ${
                         active
                           ? 'bg-gradient-to-r from-[#ea7c00] to-amber-500 text-white shadow-lg shadow-[#ea7c00]/30'
-                          : 'bg-white/[0.06] text-slate-300 border border-white/10 hover:bg-white/10 hover:text-white'
+                          : 'bg-white/[0.06] text-slate-300 border border-white/10 hover:bg-white/10 hover:text-white hover:border-[#ea7c00]/40'
                       }`}
                     >
-                      {cat}
+                      <span>{cat}</span>
+                      <span
+                        className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold tabular-nums ${
+                          active ? 'bg-black/25 text-white' : 'bg-white/10 text-slate-300'
+                        }`}
+                      >
+                        {count}
+                      </span>
                     </button>
                   );
                 })}
               </div>
             </div>
 
-            {/* Skills Progress Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {filteredSkills.map((sk) => (
-                <div
-                  key={sk.id}
-                  className="bg-[#131026]/90 backdrop-blur-md rounded-2xl p-6 border border-white/10 hover:border-[#ea7c00]/60 shadow-xl transition-all group hover:-translate-y-1"
+            <div ref={skillsGridTopRef} className="scroll-mt-28" />
+
+            {/* Skills Progress Grid with Smooth Directional Enter/Exit */}
+            {paginatedSkills.length === 0 ? (
+              <div className="rounded-3xl border border-dashed border-white/15 bg-white/[0.03] p-12 text-center space-y-3">
+                <Terminal className="w-8 h-8 text-amber-400 mx-auto opacity-80" />
+                <p className="text-base font-extrabold text-white">
+                  Belum ada skill di kategori &ldquo;{skillFilter}&rdquo;
+                </p>
+                <button
+                  type="button"
+                  onClick={() => handleSkillFilterChange('Semua')}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#ea7c00] hover:bg-amber-500 text-white text-xs font-bold transition-all cursor-pointer"
                 >
-                  <div className="flex items-start justify-between gap-3 mb-4">
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Tampilkan Semua Skill</span>
+                </button>
+              </div>
+            ) : (
+              <div
+                className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 ${getGridAnimClass(
+                  skillAnim
+                )}`}
+              >
+                {paginatedSkills.map((sk, idx) => (
+                  <div
+                    key={`${skillRenderKey}-${sk.id}`}
+                    style={{
+                      animationDelay:
+                        skillAnim.startsWith('enter-') ? `${idx * 55}ms` : undefined
+                    }}
+                    className={`bg-[#131026]/90 backdrop-blur-md rounded-2xl p-6 border border-white/10 hover:border-[#ea7c00]/60 shadow-xl transition-all duration-300 group hover:-translate-y-1 flex flex-col justify-between ${getCardAnimClass(
+                      skillAnim
+                    )}`}
+                  >
                     <div>
-                      <span className="inline-block text-[11px] font-extrabold uppercase tracking-wider text-amber-400 bg-[#ea7c00]/15 px-2.5 py-0.5 rounded-md">
-                        {sk.category}
-                      </span>
-                      <h4 className="font-extrabold text-base sm:text-lg text-white mt-2 group-hover:text-amber-300 transition-colors">
-                        {sk.name}
-                      </h4>
+                      <div className="flex items-start justify-between gap-3 mb-4">
+                        <div>
+                          <span className="inline-block text-[10.5px] font-extrabold uppercase tracking-wider text-amber-400 bg-[#ea7c00]/15 border border-[#ea7c00]/20 px-2.5 py-0.5 rounded-md">
+                            {sk.category}
+                          </span>
+                          <h4 className="font-extrabold text-base sm:text-lg text-white mt-2.5 group-hover:text-amber-300 transition-colors">
+                            {sk.name}
+                          </h4>
+                        </div>
+                        <span className="px-3 py-1 rounded-xl text-xs font-extrabold tabular-nums bg-white/10 text-amber-300 border border-white/10 shrink-0">
+                          {sk.level}%
+                        </span>
+                      </div>
+
+                      {/* Progress Track */}
+                      <div className="w-full h-2.5 bg-white/10 rounded-full overflow-hidden">
+                        <div
+                          key={`bar-${skillRenderKey}-${sk.id}`}
+                          className="h-full bg-gradient-to-r from-[#ea7c00] via-amber-400 to-[#8b5cf6] rounded-full skill-bar-animate"
+                          style={{
+                            width: `${sk.level}%`,
+                            animationDelay: `${idx * 65 + 100}ms`
+                          }}
+                        />
+                      </div>
                     </div>
-                    <span className="px-3 py-1 rounded-xl text-xs font-extrabold bg-white/10 text-amber-300 border border-white/10 shrink-0">
-                      {sk.level}%
-                    </span>
-                  </div>
 
-                  {/* Progress Track */}
-                  <div className="w-full h-2.5 bg-white/10 rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-gradient-to-r from-[#ea7c00] via-amber-400 to-[#8b5cf6] rounded-full transition-all duration-700"
-                      style={{ width: `${sk.level}%` }}
-                    />
+                    <div className="flex items-center justify-between mt-4 pt-3 border-t border-white/10 text-xs text-slate-400">
+                      <span>Tingkat Penguasaan:</span>
+                      <span className="inline-flex items-center gap-1 font-bold text-emerald-400">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        {sk.badge}
+                      </span>
+                    </div>
                   </div>
+                ))}
+              </div>
+            )}
 
-                  <div className="flex items-center justify-between mt-4 pt-3 border-t border-white/10 text-xs text-slate-400">
-                    <span>Tingkat Penguasaan:</span>
-                    <span className="inline-flex items-center gap-1 font-bold text-emerald-400">
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      {sk.badge}
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
+            {/* Automatic Pro Pagination Bar (Skills) */}
+            {filteredSkills.length > 0 && (
+              <div className="mt-8">
+                <ProPagination
+                  currentPage={safeSkillPage}
+                  totalItems={filteredSkills.length}
+                  itemsPerPage={skillPerPage}
+                  onPageChange={handleSkillPageChange}
+                  onItemsPerPageChange={handleSkillPerPageChange}
+                  perPageOptions={[6, 9, 0]}
+                  itemLabel="keahlian"
+                  variant="dark"
+                />
+              </div>
+            )}
           </div>
         </section>
 
         {/* ==================== 2C. SPECIAL INTERACTIVE SECTION: LIVE KATALOG PAKET WEBSITE & ESTIMATOR PROYEK ==================== */}
         <section
           id="simpus-live"
-          className="py-20 sm:py-28 bg-gradient-to-b from-[#f8fafc] to-white border-b border-slate-200/80"
+          className="py-20 sm:py-28 bg-gradient-to-b from-[#f8fafc] via-white to-[#f8fafc]/60 border-b border-slate-200/80"
         >
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             {/* Section Header */}
-            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 pb-12">
+            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 pb-10">
               <div>
-                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#ea7c00]/15 text-[#ea7c00] text-xs font-extrabold uppercase tracking-wider mb-3">
+                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#ea7c00]/12 border border-[#ea7c00]/25 text-[#ea7c00] text-xs font-extrabold uppercase tracking-wider mb-3">
                   <Sparkles className="w-4 h-4" />
                   <span>Interactive Showcase • Layanan Jasa Pembuatan Website (Frontend &amp; Backend)</span>
                 </div>
                 <h2 className="text-3xl sm:text-4xl font-extrabold text-[#0f172a] tracking-tight font-display">
                   Simulasi Live: Katalog Paket Website &amp; Kalkulator Estimasi Proyek
                 </h2>
-                <p className="text-slate-600 text-sm sm:text-base mt-2 max-w-2xl">
+                <p className="text-slate-600 text-sm sm:text-base mt-2.5 max-w-2xl leading-relaxed">
                   Pilih langsung paket &amp; template website siap pakai (Company Profile, Toko Online /
                   E-Commerce, Landing Page, hingga Custom Web App), simulasi booking pengerjaan, serta
                   hitung estimasi biaya modul tambahan secara real-time.
                 </p>
               </div>
 
-              <div className="flex items-center gap-3">
-                <div className="px-4 py-2.5 rounded-2xl bg-[#0d0b1c] text-white text-xs font-bold flex items-center gap-2 shadow-md">
-                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
-                  <span>Katalog Jasa Website &amp; Estimasi Aktif ({simpusBooks.length} Paket)</span>
+              <div className="flex items-center gap-3 self-start lg:self-auto">
+                <div className="px-4 py-2.5 rounded-2xl bg-[#0d0b1c] text-white text-xs font-bold flex items-center gap-2.5 shadow-lg shadow-slate-900/15 border border-white/10">
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+                  <span>
+                    Katalog Aktif • <strong className="text-amber-400 tabular-nums">{simpusBooks.length}</strong> Paket
+                  </span>
                 </div>
               </div>
             </div>
 
             {simpusToast && (
-              <div className="mb-6 p-4 rounded-2xl bg-emerald-600 text-white text-sm font-bold flex items-center justify-between shadow-lg">
+              <div
+                className={`mb-6 p-4 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white text-sm font-bold flex items-center justify-between shadow-xl shadow-emerald-600/20 ${
+                  simpusToastExiting ? 'animate-toast-banner-out' : 'animate-toast-banner-in'
+                }`}
+              >
                 <div className="flex items-center gap-2.5">
                   <CheckCircle2 className="w-5 h-5 shrink-0" />
                   <span>{simpusToast}</span>
                 </div>
                 <button
                   type="button"
-                  onClick={() => setSimpusToast(null)}
-                  className="text-white/80 hover:text-white"
+                  onClick={dismissSimpusToast}
+                  aria-label="Tutup notifikasi"
+                  className="w-7 h-7 rounded-full hover:bg-white/20 flex items-center justify-center text-white/90 hover:text-white transition-colors cursor-pointer shrink-0"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -1508,217 +1931,351 @@ export default function CompanyProfileView({ initialData }: CompanyProfileViewPr
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
               {/* Left 8 Cols: Interactive Web Package Catalog & Booking Grid */}
-              <div className="lg:col-span-8 bg-white rounded-3xl border border-slate-200 shadow-xl overflow-hidden">
-                <div className="p-5 sm:p-6 bg-[#0d0b1c] text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-[#ea7c00] flex items-center justify-center text-white">
+              <div
+                ref={simpusCatalogTopRef}
+                onMouseEnter={() => setSimpusHovered(true)}
+                onMouseLeave={() => setSimpusHovered(false)}
+                className="lg:col-span-8 bg-white rounded-3xl border border-slate-200/90 shadow-[0_20px_60px_-24px_rgba(15,23,42,0.16)] overflow-hidden scroll-mt-24"
+              >
+                {/* Header Panel */}
+                <div className="p-5 sm:p-6 bg-gradient-to-r from-[#0d0b1c] via-[#131029] to-[#0d0b1c] text-white flex flex-col md:flex-row md:items-center justify-between gap-4">
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#ea7c00] to-amber-500 flex items-center justify-center text-white shadow-lg shadow-[#ea7c00]/30 shrink-0">
                       <Globe className="w-5 h-5" />
                     </div>
-                    <div>
-                      <h3 className="font-extrabold text-base sm:text-lg">
-                        Katalog Paket &amp; Template Website Siap Pakai (Frontend + Backend)
+                    <div className="min-w-0">
+                      <h3 className="font-extrabold text-base sm:text-lg leading-snug">
+                        Katalog Paket &amp; Template Website Siap Pakai
                       </h3>
-                      <p className="text-xs text-slate-400">
-                        Cari jenis website, tech stack, atau kode paket lalu klik Pilih Paket Web
+                      <p className="text-xs text-slate-300/90 mt-0.5">
+                        Frontend + Backend • Cari jenis web, stack, atau kode lalu klik Pilih Paket Web
                       </p>
                     </div>
                   </div>
 
-                  {/* Search Input */}
-                  <div className="relative w-full sm:w-64">
-                    <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  {/* Search Input with Clear Button */}
+                  <div className="relative w-full md:w-64 shrink-0">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="text"
                       placeholder="Cari paket website / stack..."
                       value={simpusSearch}
-                      onChange={(e) => setSimpusSearch(e.target.value)}
-                      className="w-full pl-9 pr-4 py-2 rounded-xl bg-white/10 border border-white/15 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-[#ea7c00]"
+                      onChange={(e) => handleSimpusSearchChange(e.target.value)}
+                      className="w-full pl-10 pr-9 py-2.5 rounded-xl bg-white/10 border border-white/15 text-xs font-medium text-white placeholder-slate-400 focus:outline-none focus:border-[#ea7c00] focus:bg-white/15 transition-all"
                     />
+                    {simpusSearch && (
+                      <button
+                        type="button"
+                        onClick={() => handleSimpusSearchChange('')}
+                        aria-label="Hapus pencarian"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-white/15 hover:bg-[#ea7c00] text-white flex items-center justify-center transition-colors cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
                   </div>
                 </div>
 
-                {/* Dynamic Category Filter Bar */}
-                <div className="px-6 py-3.5 bg-slate-50 border-b border-slate-200 flex flex-wrap gap-2">
-                  {Array.from(
-                    new Set(['Semua', ...simpusBooks.map((b) => b.category).filter(Boolean)])
-                  ).map((c) => (
-                    <button
-                      key={c}
-                      type="button"
-                      onClick={() => setSimpusCat(c)}
-                      className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                        simpusCat === c
-                          ? 'bg-[#ea7c00] text-white shadow'
-                          : 'bg-white text-slate-600 border border-slate-200 hover:border-[#ea7c00]'
-                      }`}
-                    >
-                      {c}
-                    </button>
-                  ))}
-                </div>
-
-                {/* Web Package List */}
-                <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {filteredSimpusBooks.map((book) => {
-                    const isSelected = borrowedReceipts.some(
-                      (r) =>
-                        (r.bookId && r.bookId === book.id) ||
-                        r.code === book.code ||
-                        r.title === book.title
-                    );
-                    const selectedCount = borrowedReceipts.filter(
-                      (r) =>
-                        (r.bookId && r.bookId === book.id) ||
-                        r.code === book.code ||
-                        r.title === book.title
-                    ).length;
-
+                {/* Sleek Single-Row Scrollable Category Filter Bar with Count Badges */}
+                <div className="px-5 sm:px-6 py-3.5 bg-slate-50/90 border-b border-slate-200/80 flex items-center gap-2 overflow-x-auto no-scrollbar">
+                  {simpusCategories.map((c) => {
+                    const active = simpusCat === c;
+                    const count =
+                      c === 'Semua'
+                        ? simpusBooks.length
+                        : simpusBooks.filter((b) => b.category === c).length;
                     return (
-                      <div
-                        key={book.id}
-                        className={`p-5 rounded-2xl border transition-all flex flex-col justify-between gap-4 ${
-                          isSelected
-                            ? 'border-[#ea7c00] ring-2 ring-[#ea7c00]/25 bg-orange-50/20 shadow-md'
-                            : 'border-slate-200 hover:border-[#ea7c00] bg-white shadow-sm hover:shadow-md'
+                      <button
+                        key={c}
+                        type="button"
+                        onClick={() => handleSimpusCatChange(c)}
+                        className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all duration-200 cursor-pointer active:scale-95 ${
+                          active
+                            ? 'bg-gradient-to-r from-[#ea7c00] to-amber-500 text-white shadow-md shadow-[#ea7c00]/25'
+                            : 'bg-white text-slate-600 border border-slate-200 hover:border-[#ea7c00]/60 hover:text-[#ea7c00]'
                         }`}
                       >
-                        <div>
-                          {book.image && (
-                            <div className="relative h-36 rounded-xl overflow-hidden mb-3 bg-slate-100 group">
-                              <a
-                                href={book.image}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                title="Lihat Preview Website di Tab Baru (_blank)"
-                                className="block w-full h-full"
-                              >
-                                <img
-                                  src={book.image}
-                                  alt={book.title}
-                                  loading="lazy"
-                                  decoding="async"
-                                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                                />
-                              </a>
-                              <a
-                                href={book.link || book.image}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                title="Buka Link / Preview Website (_blank)"
-                                className="absolute top-2.5 right-2.5 w-7 h-7 rounded-full bg-black/70 hover:bg-[#ea7c00] text-white flex items-center justify-center transition-colors"
-                              >
-                                <ExternalLink className="w-3.5 h-3.5" />
-                              </a>
-                            </div>
-                          )}
-                          <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
-                            <span className="px-2.5 py-0.5 rounded-md bg-orange-50 text-[#ea7c00]">
-                              {book.category}
-                            </span>
-                            <div className="flex items-center gap-1.5">
-                              {isSelected && (
-                                <span className="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-700 text-[10px] font-bold inline-flex items-center gap-1 border border-emerald-300">
-                                  <Check className="w-2.5 h-2.5" /> Dipilih ({selectedCount})
-                                </span>
-                              )}
-                              <span className="font-mono text-slate-400">{book.code}</span>
-                            </div>
-                          </div>
-                          <h4 className="font-extrabold text-[#0f172a] text-base mt-2 leading-snug">
-                            {book.title}
-                          </h4>
-                          <p className="text-xs text-slate-500 mt-1">
-                            Tech Stack: <strong className="text-slate-700">{book.author}</strong> (
-                            {book.year})
-                          </p>
-                          <div className="mt-3 flex items-center gap-3 text-xs text-slate-500">
-                            <span>⚡ {book.shelf}</span>
-                            <span>•</span>
-                            <span className="text-amber-500 font-bold">★ {book.rating}</span>
-                          </div>
-                        </div>
-
-                        <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
-                          <span
-                            className={`text-xs font-extrabold px-2.5 py-1 rounded-lg ${
-                              book.stock > 0
-                                ? 'bg-emerald-50 text-emerald-700'
-                                : 'bg-rose-50 text-rose-700'
-                            }`}
-                          >
-                            {book.stock > 0 ? `Slot: ${book.stock} Proyek` : 'Slot Penuh'}
-                          </span>
-
-                          <div className="flex items-center gap-1.5">
-                            {/* Tombol Batal Pilih (X) jika sudah dipilih */}
-                            {isSelected && (
-                              <button
-                                type="button"
-                                onClick={() => handleToggleSimpusBook(book)}
-                                className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-500 text-rose-600 hover:text-white border border-rose-200 text-xs font-bold transition-all cursor-pointer shadow-xs active:scale-95"
-                                title="Batal pilih / hapus paket ini dari simulasi order (✕)"
-                              >
-                                <X className="w-3.5 h-3.5" />
-                                <span>Batal (✕)</span>
-                              </button>
-                            )}
-
-                            {/* Tombol Pilih atau Tambah */}
-                            <button
-                              type="button"
-                              disabled={book.stock <= 0}
-                              onClick={() => handleBorrowSimpusBook(book)}
-                              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-white text-xs font-bold transition-all cursor-pointer disabled:bg-slate-200 disabled:text-slate-400 active:scale-95 ${
-                                isSelected
-                                  ? 'bg-[#ea7c00] hover:bg-[#c96a00]'
-                                  : 'bg-[#0d0b1c] hover:bg-[#ea7c00]'
-                              }`}
-                              title={isSelected ? 'Tambah slot pilihan lagi' : 'Pilih paket web ini'}
-                            >
-                              {isSelected ? (
-                                <>
-                                  <Plus className="w-3.5 h-3.5" />
-                                  <span>Tambah</span>
-                                </>
-                              ) : (
-                                <>
-                                  <Rocket className="w-3.5 h-3.5" />
-                                  <span>Pilih Paket Web</span>
-                                </>
-                              )}
-                            </button>
-                          </div>
-                        </div>
-                      </div>
+                        <span>{c}</span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold tabular-nums ${
+                            active ? 'bg-black/20 text-white' : 'bg-slate-100 text-slate-500'
+                          }`}
+                        >
+                          {count}
+                        </span>
+                      </button>
                     );
                   })}
                 </div>
+
+                {/* Web Package List with Smooth Directional Enter & Exit */}
+                <div className="p-5 sm:p-6">
+                  {paginatedSimpusBooks.length === 0 ? (
+                    <div className="py-14 px-6 rounded-2xl bg-slate-50 border border-dashed border-slate-300 text-center space-y-3 animate-toast-banner-in">
+                      <div className="w-14 h-14 mx-auto rounded-2xl bg-orange-50 border border-orange-200 text-[#ea7c00] flex items-center justify-center">
+                        <Search className="w-6 h-6" />
+                      </div>
+                      <div>
+                        <h4 className="font-extrabold text-[#0f172a] text-base">
+                          Paket website tidak ditemukan
+                        </h4>
+                        <p className="text-xs sm:text-sm text-slate-500 mt-1 max-w-md mx-auto">
+                          Tidak ada paket yang cocok dengan filter{' '}
+                          <strong className="text-slate-700">{simpusCat}</strong>
+                          {simpusSearch.trim() ? (
+                            <>
+                              {' '}
+                              dan kata kunci{' '}
+                              <strong className="text-slate-700">&ldquo;{simpusSearch}&rdquo;</strong>
+                            </>
+                          ) : null}
+                          .
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSimpusSearch('');
+                          handleSimpusCatChange('Semua');
+                        }}
+                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0d0b1c] hover:bg-[#ea7c00] text-white text-xs font-bold transition-all cursor-pointer active:scale-95"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>Reset Pencarian &amp; Filter</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <div
+                      className={`grid grid-cols-1 sm:grid-cols-2 gap-5 ${getGridAnimClass(
+                        simpusAnim
+                      )}`}
+                    >
+                      {paginatedSimpusBooks.map((book, idx) => {
+                        const isSelected = borrowedReceipts.some(
+                          (r) =>
+                            (r.bookId && r.bookId === book.id) ||
+                            r.code === book.code ||
+                            r.title === book.title
+                        );
+                        const selectedCount = borrowedReceipts.filter(
+                          (r) =>
+                            (r.bookId && r.bookId === book.id) ||
+                            r.code === book.code ||
+                            r.title === book.title
+                        ).length;
+
+                        return (
+                          <div
+                            key={`${simpusRenderKey}-${book.id}`}
+                            style={{
+                              animationDelay: simpusAnim.startsWith('enter-')
+                                ? `${idx * 60}ms`
+                                : undefined
+                            }}
+                            className={`p-4 sm:p-5 rounded-2xl border transition-all duration-300 flex flex-col justify-between gap-4 group hover:-translate-y-1 ${
+                              isSelected
+                                ? 'border-[#ea7c00] ring-2 ring-[#ea7c00]/20 bg-gradient-to-b from-orange-50/40 to-white shadow-lg shadow-orange-500/10'
+                                : 'border-slate-200/90 hover:border-[#ea7c00]/70 bg-white shadow-sm hover:shadow-xl hover:shadow-slate-900/10'
+                            } ${getCardAnimClass(simpusAnim)}`}
+                          >
+                            <div>
+                              {book.image && (
+                                <div className="relative h-40 rounded-xl overflow-hidden mb-3.5 bg-slate-100">
+                                  <a
+                                    href={book.image}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    title="Lihat Preview Website di Tab Baru (_blank)"
+                                    className="block w-full h-full"
+                                  >
+                                    <img
+                                      src={book.image}
+                                      alt={book.title}
+                                      loading="lazy"
+                                      decoding="async"
+                                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ease-out"
+                                    />
+                                  </a>
+                                  <div className="absolute inset-0 bg-gradient-to-t from-[#0d0b1c]/65 via-transparent to-black/15 pointer-events-none" />
+                                  <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
+                                    <span className="px-2.5 py-1 rounded-full bg-[#0d0b1c]/85 backdrop-blur-md text-amber-300 border border-white/15 text-[10.5px] font-extrabold shadow-sm">
+                                      {book.code}
+                                    </span>
+                                    {isSelected && (
+                                      <span className="px-2 py-1 rounded-full bg-emerald-500 text-white text-[10px] font-extrabold inline-flex items-center gap-1 shadow-sm">
+                                        <Check className="w-2.5 h-2.5" /> Dipilih ({selectedCount})
+                                      </span>
+                                    )}
+                                  </div>
+                                  <a
+                                    href={book.link || book.image}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    title="Buka Link / Preview Website (_blank)"
+                                    className="absolute top-2.5 right-2.5 w-8 h-8 rounded-full bg-black/65 hover:bg-[#ea7c00] backdrop-blur-md text-white flex items-center justify-center transition-all hover:scale-110 shadow-md"
+                                  >
+                                    <ExternalLink className="w-3.5 h-3.5" />
+                                  </a>
+                                  <div className="absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between text-[11px] font-bold text-white pointer-events-none">
+                                    <span className="px-2.5 py-0.5 rounded-full bg-white/15 backdrop-blur-md border border-white/20 truncate max-w-[75%]">
+                                      {book.category}
+                                    </span>
+                                    <span className="px-2 py-0.5 rounded-full bg-black/55 backdrop-blur-md text-amber-300 inline-flex items-center gap-1 shrink-0">
+                                      ★ {book.rating}
+                                    </span>
+                                  </div>
+                                </div>
+                              )}
+
+                              <h4 className="font-extrabold text-[#0f172a] text-[15px] leading-snug line-clamp-2 group-hover:text-[#ea7c00] transition-colors">
+                                {book.title}
+                              </h4>
+                              <p className="text-xs text-slate-500 mt-1.5 line-clamp-1">
+                                Stack: <strong className="text-slate-700">{book.author}</strong> ({book.year})
+                              </p>
+                              <div className="mt-2.5 flex items-center gap-2 text-[11.5px] text-slate-600 bg-slate-50 border border-slate-100 rounded-lg px-2.5 py-1.5">
+                                <Zap className="w-3.5 h-3.5 text-[#ea7c00] shrink-0" />
+                                <span className="truncate font-medium">{book.shelf}</span>
+                              </div>
+                            </div>
+
+                            <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                              <span
+                                className={`inline-flex items-center gap-1.5 text-[11.5px] font-extrabold px-2.5 py-1.5 rounded-lg ${
+                                  book.stock > 0
+                                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/70'
+                                    : 'bg-rose-50 text-rose-700 border border-rose-200/70'
+                                }`}
+                              >
+                                <span
+                                  className={`w-1.5 h-1.5 rounded-full ${
+                                    book.stock > 0 ? 'bg-emerald-500' : 'bg-rose-500'
+                                  }`}
+                                />
+                                {book.stock > 0 ? `Slot: ${book.stock}` : 'Penuh'}
+                              </span>
+
+                              <div className="flex items-center gap-1.5">
+                                {isSelected && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleToggleSimpusBook(book)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-500 text-rose-600 hover:text-white border border-rose-200 text-xs font-bold transition-all cursor-pointer active:scale-95"
+                                    title="Batal pilih / hapus paket ini dari simulasi order"
+                                  >
+                                    <X className="w-3.5 h-3.5" />
+                                    <span className="hidden sm:inline">Batal</span>
+                                  </button>
+                                )}
+
+                                <button
+                                  type="button"
+                                  disabled={book.stock <= 0}
+                                  onClick={() => handleBorrowSimpusBook(book)}
+                                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-white text-xs font-bold transition-all cursor-pointer disabled:bg-slate-200 disabled:text-slate-400 active:scale-95 shadow-sm ${
+                                    isSelected
+                                      ? 'bg-gradient-to-r from-[#ea7c00] to-amber-500 hover:brightness-105'
+                                      : 'bg-[#0d0b1c] hover:bg-[#ea7c00]'
+                                  }`}
+                                  title={isSelected ? 'Tambah slot pilihan lagi' : 'Pilih paket web ini'}
+                                >
+                                  {isSelected ? (
+                                    <>
+                                      <Plus className="w-3.5 h-3.5" />
+                                      <span>Tambah</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Rocket className="w-3.5 h-3.5" />
+                                      <span>Pilih Paket</span>
+                                    </>
+                                  )}
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* Automatic Pro Pagination Bar (Catalog) */}
+                  {filteredSimpusBooks.length > 0 && (
+                    <div className="mt-6">
+                      <ProPagination
+                        currentPage={safeSimpusPage}
+                        totalItems={filteredSimpusBooks.length}
+                        itemsPerPage={simpusPerPage}
+                        onPageChange={(page, dir) => handleSimpusPageChange(page, dir, true)}
+                        onItemsPerPageChange={handleSimpusPerPageChange}
+                        perPageOptions={[4, 6, 0]}
+                        itemLabel="paket"
+                        variant="light"
+                        compact
+                        autoPlay={simpusAutoPlay && simpusSearch.trim().length === 0}
+                        isAutoPaused={simpusHovered}
+                        autoPlayIntervalMs={6800}
+                        autoPlayCycleKey={simpusAutoCycleKey}
+                        onToggleAutoPlay={() => {
+                          setSimpusAutoPlay((prev) => !prev);
+                          setSimpusAutoCycleKey((c) => c + 1);
+                        }}
+                      />
+                    </div>
+                  )}
+                </div>
               </div>
 
-              {/* Right 4 Cols: Live Booking Log & Custom Module Cost Estimator */}
-              <div className="lg:col-span-4 space-y-6">
+              {/* Right 4 Cols: Sticky Live Booking Log & Custom Module Cost Estimator */}
+              <div className="lg:col-span-4 space-y-6 lg:sticky lg:top-24">
                 {/* Kalkulator Estimasi Modul Tambahan */}
-                <div className="bg-[#0d0b1c] text-white rounded-3xl p-6 border border-white/10 shadow-xl space-y-4">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-extrabold uppercase tracking-wider text-amber-400">
+                <div className="bg-gradient-to-br from-[#0d0b1c] via-[#131029] to-[#0d0b1c] text-white rounded-3xl p-6 border border-white/10 shadow-[0_20px_50px_-20px_rgba(13,11,28,0.65)] space-y-5 relative overflow-hidden">
+                  <div className="absolute -top-12 -right-12 w-36 h-36 rounded-full bg-[#ea7c00]/15 blur-2xl pointer-events-none" />
+                  <div className="relative flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-amber-400">
+                      <Cpu className="w-3.5 h-3.5" />
                       Kalkulator Proyek
                     </span>
-                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-purple-500/20 text-purple-300">
+                    <span className="px-2.5 py-1 rounded-full text-[10.5px] font-bold bg-purple-500/20 text-purple-200 border border-purple-400/25 tabular-nums">
                       Rp {(data.company.simpusFinePerDay || 500000).toLocaleString('id-ID')} / Modul
                     </span>
                   </div>
-                  <h4 className="text-lg font-extrabold">
-                    Simulasi Kalkulator Modul &amp; Fitur Tambahan
-                  </h4>
-                  <p className="text-xs text-slate-300 leading-relaxed">
-                    Geser jumlah modul / fitur custom tambahan (seperti Payment Gateway, Export Laporan
-                    PDF/Excel, Multi-Role RBAC, atau Integrasi API) untuk melihat estimasi biaya:
-                  </p>
+                  <div className="relative">
+                    <h4 className="text-lg font-extrabold leading-snug">
+                      Simulasi Kalkulator Modul &amp; Fitur Tambahan
+                    </h4>
+                    <p className="text-xs text-slate-300/90 leading-relaxed mt-1.5">
+                      Geser jumlah modul custom (Payment Gateway, Export PDF/Excel, Multi-Role RBAC,
+                      atau Integrasi API) untuk melihat estimasi biaya:
+                    </p>
+                  </div>
 
-                  <div className="space-y-2 pt-1">
-                    <div className="flex justify-between text-xs font-bold">
+                  <div className="relative space-y-3 pt-1">
+                    <div className="flex items-center justify-between text-xs font-bold">
                       <span className="text-slate-400">Modul Tambahan:</span>
-                      <span className="text-amber-400">{lateDaysSim} Modul</span>
+                      <div className="inline-flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setLateDaysSim((v) => Math.max(0, v - 1))}
+                          disabled={lateDaysSim <= 0}
+                          aria-label="Kurangi modul"
+                          className="w-7 h-7 rounded-lg bg-white/10 hover:bg-[#ea7c00] disabled:opacity-35 text-white flex items-center justify-center transition-colors cursor-pointer active:scale-90"
+                        >
+                          <Minus className="w-3.5 h-3.5" />
+                        </button>
+                        <span className="text-amber-400 font-extrabold tabular-nums min-w-[68px] text-center">
+                          {lateDaysSim} Modul
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setLateDaysSim((v) => Math.min(10, v + 1))}
+                          disabled={lateDaysSim >= 10}
+                          aria-label="Tambah modul"
+                          className="w-7 h-7 rounded-lg bg-white/10 hover:bg-[#ea7c00] disabled:opacity-35 text-white flex items-center justify-center transition-colors cursor-pointer active:scale-90"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
                     <input
                       type="range"
@@ -1726,13 +2283,26 @@ export default function CompanyProfileView({ initialData }: CompanyProfileViewPr
                       max={10}
                       value={lateDaysSim}
                       onChange={(e) => setLateDaysSim(Number(e.target.value))}
-                      className="w-full accent-[#ea7c00] cursor-pointer"
+                      className="pro-range-slider"
+                      style={{
+                        background: `linear-gradient(to right, #ea7c00 0%, #f59e0b ${
+                          lateDaysSim * 10
+                        }%, rgba(255,255,255,0.16) ${lateDaysSim * 10}%, rgba(255,255,255,0.16) 100%)`
+                      }}
                     />
+                    <div className="flex justify-between text-[10px] font-semibold text-slate-500 tabular-nums">
+                      <span>0</span>
+                      <span>5</span>
+                      <span>10 Modul</span>
+                    </div>
                   </div>
 
-                  <div className="p-4 rounded-2xl bg-white/[0.06] border border-white/10 flex items-center justify-between">
-                    <span className="text-xs text-slate-300">Estimasi Biaya Modul:</span>
-                    <span className="text-xl font-extrabold text-amber-400">
+                  <div className="relative p-4 rounded-2xl bg-white/[0.07] border border-white/12 flex items-center justify-between gap-3">
+                    <span className="text-xs text-slate-300 font-medium">Estimasi Biaya Modul:</span>
+                    <span
+                      key={lateDaysSim}
+                      className="text-xl font-black text-amber-400 tabular-nums animate-price-pop"
+                    >
                       Rp{' '}
                       {(
                         lateDaysSim * (data.company.simpusFinePerDay || 500000)
@@ -1742,18 +2312,18 @@ export default function CompanyProfileView({ initialData }: CompanyProfileViewPr
                 </div>
 
                 {/* Log Simulasi Booking & Order Website */}
-                <div className="bg-white rounded-3xl p-6 border border-slate-200 shadow-lg space-y-4">
-                  <div className="flex items-center justify-between">
+                <div className="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-[0_16px_44px_-22px_rgba(15,23,42,0.16)] space-y-4">
+                  <div className="flex items-start justify-between gap-2">
                     <div>
-                      <h4 className="font-extrabold text-[#0f172a] text-base">
-                        Log Simulasi Booking &amp; Order Website
+                      <h4 className="font-extrabold text-[#0f172a] text-base leading-snug">
+                        Log Simulasi Booking &amp; Order
                       </h4>
-                      <p className="text-[11px] text-slate-500">
-                        Klik tombol <strong className="text-rose-500 font-bold">✕</strong> jika engga jadi pilih / ingin menghapus
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        Klik <strong className="text-rose-500 font-bold">✕</strong> jika ingin membatalkan pilihan
                       </p>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold text-[#ea7c00] px-2.5 py-1 rounded-full bg-orange-50 border border-orange-200">
+                    <div className="flex flex-col items-end gap-1 shrink-0">
+                      <span className="text-xs font-extrabold text-[#ea7c00] px-2.5 py-1 rounded-full bg-orange-50 border border-orange-200 tabular-nums">
                         {borrowedReceipts.length} Order
                       </span>
                       {borrowedReceipts.length > 0 && (
@@ -1770,63 +2340,55 @@ export default function CompanyProfileView({ initialData }: CompanyProfileViewPr
                   </div>
 
                   {borrowedReceipts.length === 0 ? (
-                    <div className="p-6 rounded-2xl bg-slate-50 border border-dashed border-slate-300 text-center space-y-2">
-                      <p className="text-xs font-bold text-slate-700">Belum ada paket yang dipilih</p>
+                    <div className="p-6 rounded-2xl bg-slate-50 border border-dashed border-slate-300 text-center space-y-2 animate-receipt-in">
+                      <p className="text-xs font-extrabold text-slate-700">Belum ada paket yang dipilih</p>
                       <p className="text-[11px] text-slate-500 leading-relaxed">
-                        Silakan klik tombol <strong className="text-[#ea7c00]">"Pilih Paket Web"</strong> di katalog sebelah kiri untuk menambahkan simulasi order.
+                        Klik tombol <strong className="text-[#ea7c00]">&ldquo;Pilih Paket&rdquo;</strong> di
+                        katalog sebelah kiri untuk menambahkan simulasi order.
                       </p>
                     </div>
                   ) : (
-                    <div className="space-y-3">
-                      {borrowedReceipts.map((rc) => (
-                        <div
-                          key={rc.id}
-                          className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs space-y-1.5 transition-all hover:border-slate-300 shadow-xs relative group"
-                        >
-                          <div className="flex items-center justify-between font-bold text-[#0f172a]">
-                            <span className="text-[#ea7c00] font-mono font-bold tracking-wide">
-                              {rc.id}
-                            </span>
-                            <div className="flex items-center gap-1.5">
-                              <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[10px] font-bold">
-                                DIPILIH
+                    <div className="space-y-2.5 max-h-[340px] overflow-y-auto pr-1">
+                      {borrowedReceipts.map((rc) => {
+                        const isRemoving = removingReceiptIds.includes(rc.id);
+                        return (
+                          <div
+                            key={rc.id}
+                            className={`p-3.5 rounded-2xl bg-slate-50/90 border border-slate-200/80 text-xs space-y-1.5 transition-all hover:border-slate-300 hover:bg-white shadow-xs relative group ${
+                              isRemoving ? 'animate-receipt-out' : 'animate-receipt-in'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between font-bold text-[#0f172a]">
+                              <span className="text-[#ea7c00] font-mono font-bold tracking-wide">
+                                {rc.id}
                               </span>
-                              {/* Tombol X (Batal / Hapus Pilihan) */}
-                              <button
-                                type="button"
-                                onClick={() => handleRemoveReceipt(rc.id)}
-                                className="w-5 h-5 rounded-full bg-rose-100 hover:bg-rose-500 text-rose-600 hover:text-white flex items-center justify-center transition-all cursor-pointer shadow-xs active:scale-90"
-                                title="Batal pilih / hapus paket ini (✕)"
-                                aria-label="Engga jadi pilih"
-                              >
-                                <X className="w-3.5 h-3.5" />
-                              </button>
+                              <div className="flex items-center gap-1.5">
+                                <span className="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-700 text-[10px] font-extrabold">
+                                  DIPILIH
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveReceipt(rc.id)}
+                                  className="w-5 h-5 rounded-full bg-rose-100 hover:bg-rose-500 text-rose-600 hover:text-white flex items-center justify-center transition-all cursor-pointer active:scale-90"
+                                  title="Batal pilih / hapus paket ini"
+                                  aria-label="Engga jadi pilih"
+                                >
+                                  <X className="w-3 h-3" />
+                                </button>
+                              </div>
+                            </div>
+
+                            <div className="font-bold text-slate-800 line-clamp-1 pr-2">
+                              {rc.title}
+                            </div>
+
+                            <div className="text-slate-500 flex items-center justify-between gap-2 pt-0.5 text-[11px]">
+                              <span className="truncate">{rc.borrower}</span>
+                              <span className="font-semibold text-slate-700 shrink-0">{rc.dueDate}</span>
                             </div>
                           </div>
-
-                          <div className="font-bold text-slate-800 line-clamp-1 pr-2">
-                            {rc.title}
-                          </div>
-
-                          <div className="text-slate-500 flex items-center justify-between pt-0.5 text-[11px]">
-                            <span>{rc.borrower}</span>
-                            <span className="font-semibold text-slate-700">{rc.dueDate}</span>
-                          </div>
-
-                          {/* Tombol Teks Engga Jadi Pilih / Hapus */}
-                          <div className="pt-1.5 border-t border-slate-200/60 flex items-center justify-between text-[11px]">
-                            <span className="text-slate-400">Pilihan Aktif</span>
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveReceipt(rc.id)}
-                              className="inline-flex items-center gap-1 font-bold text-rose-500 hover:text-rose-700 hover:underline cursor-pointer transition-colors"
-                            >
-                              <X className="w-3 h-3" />
-                              <span>Engga jadi pilih (Hapus)</span>
-                            </button>
-                          </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -1966,146 +2528,220 @@ export default function CompanyProfileView({ initialData }: CompanyProfileViewPr
         </section>
 
         {/* ==================== 5. PORTFOLIO SECTION (JASA PEMBUATAN WEBSITE & SISTEM BACKEND) ==================== */}
-        <section id="portfolio" className="py-20 sm:py-28 bg-[#f8fafc]">
+        <section id="portfolio" className="py-20 sm:py-28 bg-gradient-to-b from-[#f8fafc] to-white border-b border-slate-200/70">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 pb-12">
-              <div>
-                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#ea7c00]/15 text-[#ea7c00] text-xs font-extrabold uppercase tracking-wider mb-3">
-                  <Code2 className="w-4 h-4" />
-                  <span>Showcase Karya • Jasa Pembuatan Website</span>
+            <div className="flex flex-col gap-7 pb-10">
+              <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+                <div>
+                  <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#ea7c00]/12 border border-[#ea7c00]/25 text-[#ea7c00] text-xs font-extrabold uppercase tracking-wider mb-3">
+                    <Code2 className="w-4 h-4" />
+                    <span>Showcase Karya • Jasa Pembuatan Website</span>
+                  </div>
+                  <h2 className="text-3xl sm:text-4xl font-extrabold text-[#0f172a] tracking-tight font-display">
+                    Portofolio Website Bisnis, E-Commerce &amp; Sistem Backend
+                  </h2>
+                  <p className="text-slate-600 text-sm sm:text-base mt-2.5 max-w-2xl leading-relaxed">
+                    Klik pada kartu proyek untuk melihat rincian arsitektur website, fitur unggulan
+                    Frontend &amp; Backend, serta skema database yang digunakan.
+                  </p>
                 </div>
-                <h2 className="text-3xl sm:text-4xl font-extrabold text-[#0f172a] tracking-tight font-display">
-                  Portofolio Website Bisnis, E-Commerce &amp; Sistem Backend
-                </h2>
-                <p className="text-slate-600 text-sm sm:text-base mt-2 max-w-2xl">
-                  Klik pada kartu proyek untuk melihat rincian arsitektur website, fitur unggulan
-                  Frontend &amp; Backend, serta skema database yang digunakan.
-                </p>
+
+                <div className="inline-flex items-center gap-2.5 self-start lg:self-auto px-4 py-2.5 rounded-2xl bg-[#0d0b1c] text-white text-xs font-bold shadow-lg shadow-slate-900/15 border border-white/10">
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+                  <span>
+                    Total <strong className="text-amber-400 tabular-nums">{data.portfolio.length}</strong> Proyek Live
+                  </span>
+                </div>
               </div>
 
-              {/* Filter Pills (Dinamis mengikuti kategori bawaan & kategori baru dari Admin) */}
-              <ul className="flex flex-wrap items-center gap-2">
-                {Array.from(
-                  new Set([
-                    'All',
-                    ...data.portfolio.map((p) => p.category).filter(Boolean)
-                  ])
-                ).map((cat) => {
+              {/* Clean Single-Row Scrollable Filter Pills with Count Badges */}
+              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+                {portfolioCategories.map((cat) => {
                   const active = portfolioFilter === cat;
+                  const count = data.portfolio.filter((item) =>
+                    matchPortfolioCategory(item.category, cat)
+                  ).length;
                   return (
-                    <li key={cat}>
-                      <button
-                        type="button"
-                        onClick={() => handlePortfolioFilterChange(cat)}
-                        className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
-                          active
-                            ? 'bg-[#0d0b1c] text-white shadow-lg'
-                            : 'bg-white text-slate-600 border border-slate-200 hover:border-[#ea7c00] hover:text-[#ea7c00]'
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => handlePortfolioFilterChange(cat)}
+                      className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition-all duration-200 cursor-pointer active:scale-95 ${
+                        active
+                          ? 'bg-gradient-to-r from-[#0d0b1c] to-[#1e1b36] text-white shadow-lg shadow-slate-900/20'
+                          : 'bg-white text-slate-600 border border-slate-200 hover:border-[#ea7c00]/70 hover:text-[#ea7c00] hover:bg-orange-50/40'
+                      }`}
+                    >
+                      <span>{cat}</span>
+                      <span
+                        className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold tabular-nums ${
+                          active ? 'bg-[#ea7c00] text-white' : 'bg-slate-100 text-slate-500'
                         }`}
                       >
-                        {cat}
-                      </button>
-                    </li>
+                        {count}
+                      </span>
+                    </button>
                   );
                 })}
-              </ul>
+              </div>
             </div>
 
-            {/* Portfolio Grid with Smooth Staggered Entrance & Exit */}
             <div
-              className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 transition-all ${
-                portfolioAnim === 'enter' ? 'animate-stagger-in' : 'animate-view-exit'
-              }`}
+              ref={portfolioGridTopRef}
+              onMouseEnter={() => setPortfolioHovered(true)}
+              onMouseLeave={() => setPortfolioHovered(false)}
+              className="scroll-mt-28"
             >
-              {filteredPortfolio.map((item) => {
-                const targetUrl = item.link || item.image || '/#portfolio';
-                return (
-                  <div
-                    key={item.id}
-                    onClick={() => setLightboxItem(item)}
-                    className="cursor-pointer bg-white rounded-3xl overflow-hidden shadow-md hover:shadow-2xl border border-slate-200/80 hover:border-[#ea7c00] group transition-all duration-300 flex flex-col justify-between hover:-translate-y-1.5"
+              {/* Portfolio Grid with Smooth Directional Staggered Entrance & Exit */}
+              {paginatedPortfolio.length === 0 ? (
+                <div className="rounded-3xl bg-white border border-dashed border-slate-300 p-14 text-center space-y-3 shadow-sm">
+                  <Code2 className="w-9 h-9 text-[#ea7c00] mx-auto opacity-80" />
+                  <h4 className="font-extrabold text-[#0f172a] text-base">
+                    Belum ada proyek di kategori &ldquo;{portfolioFilter}&rdquo;
+                  </h4>
+                  <button
+                    type="button"
+                    onClick={() => handlePortfolioFilterChange('All')}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0d0b1c] hover:bg-[#ea7c00] text-white text-xs font-bold transition-all cursor-pointer active:scale-95"
                   >
-                    <div>
-                      <div className="relative h-60 overflow-hidden">
-                        <a
-                          href={item.image}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          onClick={(e) => e.stopPropagation()}
-                          title="Buka gambar penuh di tab baru (_blank)"
-                          className="block w-full h-full"
-                        >
-                          <img
-                            src={item.image}
-                            alt={item.title}
-                            loading="lazy"
-                            decoding="async"
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                          />
-                        </a>
-                        <div className="absolute inset-0 bg-gradient-to-t from-[#0d0b1c]/80 via-transparent to-transparent pointer-events-none" />
-                        <span className="absolute top-4 left-4 bg-[#0d0b1c]/90 backdrop-blur-md text-amber-400 border border-white/15 text-xs font-extrabold px-3.5 py-1.5 rounded-full shadow">
-                          {item.category}
-                        </span>
-                        <div className="absolute bottom-3 left-4 right-4 flex items-center justify-between text-white">
-                          <span className="text-xs font-bold text-amber-300">{item.subtitle}</span>
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Tampilkan Semua Proyek</span>
+                  </button>
+                </div>
+              ) : (
+                <div
+                  className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7 ${getGridAnimClass(
+                    portfolioAnim
+                  )}`}
+                >
+                  {paginatedPortfolio.map((item, idx) => {
+                    const targetUrl = item.link || item.image || '/#portfolio';
+                    return (
+                      <div
+                        key={`${portfolioRenderKey}-${item.id}`}
+                        style={{
+                          animationDelay: portfolioAnim.startsWith('enter-')
+                            ? `${idx * 65}ms`
+                            : undefined
+                        }}
+                        onClick={() => {
+                          setLightboxClosing(false);
+                          setLightboxItem(item);
+                        }}
+                        className={`cursor-pointer bg-white rounded-3xl overflow-hidden shadow-[0_12px_36px_-18px_rgba(15,23,42,0.18)] hover:shadow-[0_24px_56px_-18px_rgba(234,124,0,0.22)] border border-slate-200/90 hover:border-[#ea7c00] group transition-all duration-300 flex flex-col justify-between hover:-translate-y-1.5 ${getCardAnimClass(
+                          portfolioAnim
+                        )}`}
+                      >
+                        <div>
+                          <div className="relative h-56 overflow-hidden bg-slate-100">
+                            <a
+                              href={item.image}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              title="Buka gambar penuh di tab baru (_blank)"
+                              className="block w-full h-full"
+                            >
+                              <img
+                                src={item.image}
+                                alt={item.title}
+                                loading="lazy"
+                                decoding="async"
+                                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ease-out"
+                              />
+                            </a>
+                            {/* Stronger bottom scrim for sharp text contrast on bright screenshots */}
+                            <div className="absolute inset-0 bg-gradient-to-t from-[#0d0b1c]/95 via-[#0d0b1c]/30 to-black/15 pointer-events-none" />
+                            <span className="absolute top-4 left-4 bg-[#0d0b1c]/90 backdrop-blur-md text-amber-300 border border-white/15 text-[11px] font-extrabold px-3 py-1.5 rounded-full shadow-md">
+                              {item.category}
+                            </span>
+                            <div className="absolute bottom-3.5 left-4 right-4 flex items-end justify-between gap-3 text-white">
+                              <span className="text-[11.5px] font-bold text-amber-300 line-clamp-2 drop-shadow-sm">
+                                {item.subtitle}
+                              </span>
+                              <a
+                                href={targetUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                title="Buka Link Proyek di Tab Baru (_blank)"
+                                className="w-9 h-9 rounded-full bg-[#ea7c00] hover:bg-amber-500 text-white flex items-center justify-center shadow-lg shadow-black/30 group-hover:scale-110 transition-transform shrink-0"
+                              >
+                                <ExternalLink className="w-4 h-4" />
+                              </a>
+                            </div>
+                          </div>
+
+                          <div className="p-6">
+                            <a
+                              href={targetUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              className="inline-flex items-start gap-1.5 text-lg font-extrabold text-[#0f172a] hover:text-[#ea7c00] transition-colors leading-snug line-clamp-2"
+                            >
+                              <span>{item.title}</span>
+                              <ExternalLink className="w-4 h-4 shrink-0 mt-1 text-[#ea7c00]" />
+                            </a>
+                            {item.description && (
+                              <p className="text-xs sm:text-sm text-slate-600 mt-2.5 line-clamp-3 leading-relaxed">
+                                {item.description}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="px-6 pb-5 pt-3.5 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap">
+                          <div className="flex flex-wrap gap-1.5">
+                            {item.tags.slice(0, 3).map((tag) => (
+                              <span
+                                key={tag}
+                                className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 group-hover:bg-orange-50 group-hover:text-[#ea7c00] transition-colors"
+                              >
+                                {tag}
+                              </span>
+                            ))}
+                          </div>
                           <a
                             href={targetUrl}
                             target="_blank"
                             rel="noopener noreferrer"
                             onClick={(e) => e.stopPropagation()}
-                            title="Buka Link Proyek di Tab Baru (_blank)"
-                            className="w-9 h-9 rounded-full bg-[#ea7c00] hover:bg-amber-500 text-white flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform"
+                            className="inline-flex items-center gap-1 text-xs font-extrabold text-[#ea7c00] hover:underline shrink-0"
                           >
-                            <ExternalLink className="w-4 h-4" />
+                            <span>Buka Link</span>
+                            <ExternalLink className="w-3.5 h-3.5" />
                           </a>
                         </div>
                       </div>
+                    );
+                  })}
+                </div>
+              )}
 
-                      <div className="p-6">
-                        <a
-                          href={targetUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          onClick={(e) => e.stopPropagation()}
-                          className="inline-flex items-start gap-1.5 text-lg sm:text-xl font-extrabold text-[#0f172a] hover:text-[#ea7c00] transition-colors leading-snug"
-                        >
-                          <span>{item.title}</span>
-                          <ExternalLink className="w-4 h-4 shrink-0 mt-1 text-[#ea7c00]" />
-                        </a>
-                        {item.description && (
-                          <p className="text-xs sm:text-sm text-slate-600 mt-2.5 line-clamp-3 leading-relaxed">
-                            {item.description}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="px-6 pb-6 pt-3 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap">
-                      <div className="flex flex-wrap gap-1.5">
-                        {item.tags.map((tag) => (
-                          <span
-                            key={tag}
-                            className="text-[11px] font-bold px-3 py-1 rounded-lg bg-slate-100 text-slate-700 group-hover:bg-orange-50 group-hover:text-[#ea7c00] transition-colors"
-                          >
-                            {tag}
-                          </span>
-                        ))}
-                      </div>
-                      <a
-                        href={targetUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={(e) => e.stopPropagation()}
-                        className="inline-flex items-center gap-1 text-xs font-extrabold text-[#ea7c00] hover:underline"
-                      >
-                        <span>Buka Link</span>
-                        <ExternalLink className="w-3.5 h-3.5" />
-                      </a>
-                    </div>
-                  </div>
-                );
-              })}
+              {/* Automatic Pro Pagination Bar (Portfolio) */}
+              {filteredPortfolio.length > 0 && (
+                <div className="mt-9">
+                  <ProPagination
+                    currentPage={safePortfolioPage}
+                    totalItems={filteredPortfolio.length}
+                    itemsPerPage={portfolioPerPage}
+                    onPageChange={(page, dir) => handlePortfolioPageChange(page, dir, true)}
+                    onItemsPerPageChange={handlePortfolioPerPageChange}
+                    perPageOptions={[3, 6, 0]}
+                    itemLabel="proyek"
+                    variant="light"
+                    autoPlay={portfolioAutoPlay && !lightboxItem}
+                    isAutoPaused={portfolioHovered}
+                    autoPlayIntervalMs={7000}
+                    autoPlayCycleKey={portfolioAutoCycleKey}
+                    onToggleAutoPlay={() => {
+                      setPortfolioAutoPlay((prev) => !prev);
+                      setPortfolioAutoCycleKey((c) => c + 1);
+                    }}
+                  />
+                </div>
+              )}
             </div>
           </div>
         </section>
@@ -2881,8 +3517,18 @@ export default function CompanyProfileView({ initialData }: CompanyProfileViewPr
 
       {/* Portfolio Lightbox Modal with Smooth Entrance & Exit */}
       {lightboxItem && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-modal-backdrop-in">
-          <div className="bg-white rounded-3xl max-w-xl w-full overflow-hidden shadow-2xl max-h-[90vh] overflow-y-auto animate-modal-card-in">
+        <div
+          onClick={closeLightbox}
+          className={`fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 ${
+            lightboxClosing ? 'animate-modal-backdrop-out' : 'animate-modal-backdrop-in'
+          }`}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className={`bg-white rounded-3xl max-w-xl w-full overflow-hidden shadow-2xl max-h-[90vh] overflow-y-auto ${
+              lightboxClosing ? 'animate-modal-card-out' : 'animate-modal-card-in'
+            }`}
+          >
             <div className="relative h-64">
               <img
                 src={lightboxItem.image}
@@ -2891,8 +3537,9 @@ export default function CompanyProfileView({ initialData }: CompanyProfileViewPr
               />
               <button
                 type="button"
-                onClick={() => setLightboxItem(null)}
-                className="absolute top-4 right-4 w-10 h-10 rounded-full bg-black/70 text-white flex items-center justify-center hover:bg-[#ea7c00] transition-colors cursor-pointer"
+                onClick={closeLightbox}
+                aria-label="Tutup preview proyek"
+                className="absolute top-4 right-4 w-10 h-10 rounded-full bg-black/70 text-white flex items-center justify-center hover:bg-[#ea7c00] transition-colors cursor-pointer active:scale-90"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -2942,16 +3589,27 @@ export default function CompanyProfileView({ initialData }: CompanyProfileViewPr
 
       {/* Pricing Order Modal with Smooth Entrance & Exit */}
       {selectedPlan && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-modal-backdrop-in">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 space-y-4 shadow-2xl animate-modal-card-in">
+        <div
+          onClick={closeOrderModal}
+          className={`fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 ${
+            orderModalClosing ? 'animate-modal-backdrop-out' : 'animate-modal-backdrop-in'
+          }`}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className={`bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 space-y-4 shadow-2xl ${
+              orderModalClosing ? 'animate-modal-card-out' : 'animate-modal-card-in'
+            }`}
+          >
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-extrabold text-[#0f172a]">
                 Pesan Paket: {selectedPlan.name} (Rp {selectedPlan.price})
               </h3>
               <button
                 type="button"
-                onClick={() => setSelectedPlan(null)}
-                className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                onClick={closeOrderModal}
+                aria-label="Tutup form pemesanan"
+                className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer active:scale-90 transition-all"
               >
                 <X className="w-5 h-5" />
               </button>
