@@ -1826,6 +1826,11 @@ export default function CompanyProfileView({ initialData }: CompanyProfileViewPr
                           <h4 className="font-extrabold text-base sm:text-lg text-white mt-2.5 group-hover:text-amber-300 transition-colors">
                             {sk.name}
                           </h4>
+                          {sk.description && sk.description.trim() && (
+                            <p className="text-xs text-slate-400 mt-1.5 leading-relaxed line-clamp-2">
+                              {sk.description}
+                            </p>
+                          )}
                         </div>
                         <span className="px-3 py-1 rounded-xl text-xs font-extrabold tabular-nums bg-white/10 text-amber-300 border border-white/10 shrink-0">
                           {sk.level}%
@@ -3496,14 +3501,14 @@ export default function CompanyProfileView({ initialData }: CompanyProfileViewPr
         </div>
       </footer>
 
-      {/* Scroll Top Button */}
+      {/* Scroll Top Button (compact, neatly tucked above WhatsApp trigger) */}
       {scrolled && (
         <a
           href="#hero"
           aria-label="Kembali ke atas"
-          className="fixed right-5 bottom-24 z-40 w-12 h-12 rounded-2xl bg-gradient-to-br from-[#ea7c00] to-amber-500 text-white flex items-center justify-center shadow-xl shadow-[#ea7c00]/30 hover:-translate-y-1 transition-all"
+          className="fixed right-4 sm:right-5 bottom-[76px] sm:bottom-[84px] z-40 w-10 h-10 rounded-full bg-gradient-to-br from-[#ea7c00] to-amber-500 text-white flex items-center justify-center shadow-lg shadow-[#ea7c00]/30 hover:-translate-y-0.5 active:scale-95 transition-all border border-white/20"
         >
-          <ArrowUp className="w-5 h-5" />
+          <ArrowUp className="w-4 h-4" />
         </a>
       )}
 

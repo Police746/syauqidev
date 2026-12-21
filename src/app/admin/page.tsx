@@ -60,6 +60,7 @@ import {
   Phone
 } from 'lucide-react';
 import { DatabaseSchema } from '@/types/company';
+import ProPagination from '@/components/ProPagination';
 
 const DASH_IMG = 'https://bootstrapmade.com/content/demo/AppDashboard/assets/img';
 
@@ -317,6 +318,15 @@ export default function AppDashboardPage() {
 
   const [editingSkillId, setEditingSkillId] = useState<string | null>(null);
   const [skillModalOpen, setSkillModalOpen] = useState<boolean>(false);
+  const [skillModalClosing, setSkillModalClosing] = useState<boolean>(false);
+  const [skillListSearch, setSkillListSearch] = useState<string>('');
+  const [skillListCategory, setSkillListCategory] = useState<string>('Semua');
+  const [skillListPage, setSkillListPage] = useState<number>(1);
+  const [skillListPerPage, setSkillListPerPage] = useState<number>(6);
+  const [skillListAnim, setSkillListAnim] = useState<
+    'idle' | 'exit-next' | 'exit-prev' | 'exit-filter' | 'enter-next' | 'enter-prev' | 'enter-filter'
+  >('idle');
+  const [skillListRenderKey, setSkillListRenderKey] = useState<number>(0);
   const [skillForm, setSkillForm] = useState<{
     name: string;
     category: string;
@@ -1105,50 +1115,170 @@ export default function AppDashboardPage() {
     }
   };
 
+  const resetSkillForm = () => {
+    setEditingSkillId(null);
+    setSkillForm({
+      name: '',
+      category: 'Frontend & Web Modern',
+      level: 90,
+      badge: 'Full-Stack Pro',
+      description: ''
+    });
+    setSkillCatDropdownOpen(false);
+    setModalSkillCatDropdownOpen(false);
+    setShowCustomSkillCatCreator(false);
+    setNewSkillCategoryName('');
+  };
+
+  const closeSkillModal = () => {
+    if (skillModalClosing) return;
+    setSkillModalClosing(true);
+    setModalSkillCatDropdownOpen(false);
+    setTimeout(() => {
+      setSkillModalOpen(false);
+      setSkillModalClosing(false);
+      resetSkillForm();
+    }, 200);
+  };
+
+  const filteredAdminSkills = (db.skills || []).filter((sk) => {
+    const matchCat = skillListCategory === 'Semua' || sk.category === skillListCategory;
+    const q = skillListSearch.trim().toLowerCase();
+    if (!q) return matchCat;
+    return (
+      matchCat &&
+      ((sk.name || '').toLowerCase().includes(q) ||
+        (sk.category || '').toLowerCase().includes(q) ||
+        (sk.badge || '').toLowerCase().includes(q) ||
+        (sk.description || '').toLowerCase().includes(q))
+    );
+  });
+
+  const adminSkillEffectivePerPage =
+    skillListPerPage <= 0 ? Math.max(filteredAdminSkills.length, 1) : skillListPerPage;
+  const adminSkillTotalPages = Math.max(
+    1,
+    Math.ceil(filteredAdminSkills.length / adminSkillEffectivePerPage)
+  );
+  const safeAdminSkillPage = Math.min(Math.max(1, skillListPage), adminSkillTotalPages);
+  const paginatedAdminSkills =
+    skillListPerPage <= 0
+      ? filteredAdminSkills
+      : filteredAdminSkills.slice(
+          (safeAdminSkillPage - 1) * skillListPerPage,
+          safeAdminSkillPage * skillListPerPage
+        );
+
+  const handleAdminSkillCatChange = (cat: string) => {
+    if (cat === skillListCategory) return;
+    setSkillListAnim('exit-filter');
+    setTimeout(() => {
+      setSkillListCategory(cat);
+      setSkillListPage(1);
+      setSkillListRenderKey((k) => k + 1);
+      setSkillListAnim('enter-filter');
+    }, 180);
+  };
+
+  const handleAdminSkillPageChange = (page: number, direction: 'next' | 'prev' = 'next') => {
+    const clamped = Math.min(Math.max(1, page), adminSkillTotalPages);
+    if (clamped === safeAdminSkillPage) return;
+    setSkillListAnim(direction === 'next' ? 'exit-next' : 'exit-prev');
+    setTimeout(() => {
+      setSkillListPage(clamped);
+      setSkillListRenderKey((k) => k + 1);
+      setSkillListAnim(direction === 'next' ? 'enter-next' : 'enter-prev');
+    }, 180);
+  };
+
+  const handleAdminSkillPerPageChange = (count: number) => {
+    if (count === skillListPerPage) return;
+    setSkillListAnim('exit-filter');
+    setTimeout(() => {
+      setSkillListPerPage(count);
+      setSkillListPage(1);
+      setSkillListRenderKey((k) => k + 1);
+      setSkillListAnim('enter-filter');
+    }, 180);
+  };
+
   const handleAddSkill = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanName = skillForm.name.trim();
+    if (!cleanName) {
+      notify('Nama skill wajib diisi terlebih dahulu.');
+      return;
+    }
+    const cleanLevel = Math.min(100, Math.max(1, Number(skillForm.level) || 90));
+    const cleanBadge = skillForm.badge.trim() || 'Expert';
     const isEditing = editingSkillId !== null;
-    const res = await fetch('/api/company', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        section: 'skills',
-        action: isEditing ? 'update' : 'create',
-        id: editingSkillId ?? undefined,
-        payload: skillForm
-      })
-    });
-    const json = await res.json();
-    if (json.success) {
-      setDb(json.data);
-      setEditingSkillId(null);
-      setSkillModalOpen(false);
-      setSkillForm({
-        name: '',
-        category: 'Frontend & Web Modern',
-        level: 90,
-        badge: 'Teknik Informatika',
-        description: ''
+    setIsSavingAction(true);
+    try {
+      const res = await fetch('/api/company', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          section: 'skills',
+          action: isEditing ? 'update' : 'create',
+          id: editingSkillId ?? undefined,
+          payload: {
+            name: cleanName,
+            category: skillForm.category.trim() || 'Frontend & Web Modern',
+            level: cleanLevel,
+            badge: cleanBadge,
+            description: skillForm.description.trim()
+          }
+        })
       });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        notify(json.message || 'Gagal menyimpan skill ke database.');
+        return;
+      }
+      setDb(json.data);
+      if (isEditing) {
+        closeSkillModal();
+      } else {
+        resetSkillForm();
+        setSkillListRenderKey((k) => k + 1);
+        setSkillListAnim('enter-filter');
+      }
       notify(
         isEditing
-          ? 'Skill berhasil diperbarui di Database & Website Utama!'
-          : 'Skill Teknik Informatika berhasil ditambahkan ke Database & Frontend!'
+          ? `Skill "${cleanName}" berhasil diperbarui di Database & Website Utama!`
+          : `Skill "${cleanName}" berhasil ditambahkan ke Database & Frontend!`
       );
+    } catch {
+      notify('Koneksi server bermasalah saat menyimpan skill. Coba lagi.');
+    } finally {
+      setIsSavingAction(false);
     }
   };
 
   const handleDeleteSkill = async (id: string) => {
-    const res = await fetch('/api/company', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ section: 'skills', action: 'delete', id })
-    });
-    const json = await res.json();
-    if (json.success) {
+    setIsSavingAction(true);
+    try {
+      const res = await fetch('/api/company', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ section: 'skills', action: 'delete', id })
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        notify(json.message || 'Gagal menghapus skill dari database.');
+        return;
+      }
       setDb(json.data);
-      if (editingSkillId === id) setEditingSkillId(null);
+      if (editingSkillId === id) {
+        resetSkillForm();
+        setSkillModalOpen(false);
+        setSkillModalClosing(false);
+      }
       notify('Skill berhasil dihapus dari Database.');
+    } catch {
+      notify('Koneksi server bermasalah saat menghapus skill. Coba lagi.');
+    } finally {
+      setIsSavingAction(false);
     }
   };
 
@@ -4098,10 +4228,10 @@ export default function AppDashboardPage() {
 
           {/* ==================== VIEW 3B: SKILLS TEKNIK INFORMATIKA CMS ==================== */}
           {activeView === 'cms-skills' && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               <form
                 onSubmit={handleAddSkill}
-                className={`lg:col-span-5 rounded-2xl border p-6 space-y-4 h-fit ${bgCard} ${
+                className={`lg:col-span-5 lg:sticky lg:top-20 rounded-2xl border p-6 space-y-4 h-fit ${bgCard} ${
                   editingSkillId ? 'ring-2 ring-[#eab308]' : ''
                 }`}
               >
@@ -4115,16 +4245,7 @@ export default function AppDashboardPage() {
                   {editingSkillId && (
                     <button
                       type="button"
-                      onClick={() => {
-                        setEditingSkillId(null);
-                        setSkillForm({
-                          name: '',
-                          category: 'Frontend & Web Modern',
-                          level: 90,
-                          badge: 'Teknik Informatika',
-                          description: ''
-                        });
-                      }}
+                      onClick={resetSkillForm}
                       className="text-xs font-bold text-amber-400 hover:underline cursor-pointer"
                     >
                       Batal Edit ✕
@@ -4146,7 +4267,7 @@ export default function AppDashboardPage() {
                     placeholder="Contoh: Laravel / Python / PostgreSQL"
                     value={skillForm.name}
                     onChange={(e) => setSkillForm({ ...skillForm, name: e.target.value })}
-                    className={`w-full px-3.5 py-2.5 rounded-xl border ${borderCol} bg-[#1a1636] text-white text-sm`}
+                    className={`w-full px-3.5 py-2.5 rounded-xl border ${borderCol} bg-[#1a1636] text-white text-sm focus:outline-none focus:border-[#315cf6]`}
                   />
                 </div>
                 {/* KATEGORI KEAHLIAN (CUSTOM DROPDOWN MODERN + BIKIN KATEGORI SENDIRI) */}
@@ -4296,13 +4417,15 @@ export default function AppDashboardPage() {
                     </label>
                     <input
                       type="number"
-                      min={50}
+                      min={1}
                       max={100}
                       value={skillForm.level}
-                      onChange={(e) =>
-                        setSkillForm({ ...skillForm, level: Number(e.target.value) })
-                      }
-                      className={`w-full px-3.5 py-2.5 rounded-xl border ${borderCol} bg-[#1a1636] text-white text-sm`}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        const num = raw === '' ? 0 : Math.min(100, Math.max(0, Number(raw)));
+                        setSkillForm({ ...skillForm, level: num });
+                      }}
+                      className={`w-full px-3.5 py-2.5 rounded-xl border ${borderCol} bg-[#1a1636] text-white text-sm focus:outline-none focus:border-[#315cf6] tabular-nums`}
                     />
                   </div>
                   <div>
@@ -4314,90 +4437,265 @@ export default function AppDashboardPage() {
                       placeholder="Misal: Core Stack"
                       value={skillForm.badge}
                       onChange={(e) => setSkillForm({ ...skillForm, badge: e.target.value })}
-                      className={`w-full px-3.5 py-2.5 rounded-xl border ${borderCol} bg-[#1a1636] text-white text-sm`}
+                      className={`w-full px-3.5 py-2.5 rounded-xl border ${borderCol} bg-[#1a1636] text-white text-sm focus:outline-none focus:border-[#315cf6]`}
                     />
                   </div>
                 </div>
+                <input
+                  type="range"
+                  min={1}
+                  max={100}
+                  value={Math.min(100, Math.max(1, Number(skillForm.level) || 1))}
+                  onChange={(e) => setSkillForm({ ...skillForm, level: Number(e.target.value) })}
+                  className="pro-range-slider"
+                  style={{
+                    background: `linear-gradient(to right, #ea7c00 0%, #8b5cf6 ${Math.min(
+                      100,
+                      Math.max(0, Number(skillForm.level) || 0)
+                    )}%, rgba(255,255,255,0.12) ${Math.min(
+                      100,
+                      Math.max(0, Number(skillForm.level) || 0)
+                    )}%, rgba(255,255,255,0.12) 100%)`
+                  }}
+                />
                 <div>
                   <label className={`block text-xs font-bold mb-1 ${textMuted}`}>
-                    Deskripsi Penerapan (Frontend / Backend / Database)
+                    Deskripsi Penerapan <span className="font-normal text-slate-400">(Opsional)</span>
                   </label>
                   <textarea
                     rows={3}
-                    required
                     placeholder="Jelaskan penggunaan skill ini dalam pembuatan website..."
                     value={skillForm.description}
                     onChange={(e) =>
                       setSkillForm({ ...skillForm, description: e.target.value })
                     }
-                    className={`w-full px-3.5 py-2.5 rounded-xl border ${borderCol} bg-[#1a1636] text-white text-sm`}
+                    className={`w-full px-3.5 py-2.5 rounded-xl border ${borderCol} bg-[#1a1636] text-white text-sm focus:outline-none focus:border-[#315cf6]`}
                   />
                 </div>
                 <button
                   type="submit"
-                  className={`w-full py-3 rounded-xl font-bold text-sm transition-all cursor-pointer ${
+                  disabled={isSavingAction}
+                  className={`w-full py-3 rounded-xl font-bold text-sm transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2 ${
                     editingSkillId
                       ? 'bg-[#eab308] hover:bg-[#ca8a04] text-slate-950'
                       : 'bg-[#315cf6] hover:bg-[#254bdb] text-white'
                   }`}
                 >
-                  {editingSkillId ? '💾 Simpan Perubahan Skill' : 'Simpan Skill ke Database'}
+                  {isSavingAction ? (
+                    <>
+                      <RefreshCw className="w-4 h-4 animate-spin" />
+                      <span>Menyimpan...</span>
+                    </>
+                  ) : (
+                    <span>
+                      {editingSkillId ? '💾 Simpan Perubahan Skill' : 'Simpan Skill ke Database'}
+                    </span>
+                  )}
                 </button>
               </form>
 
-              <div className="lg:col-span-7 space-y-3">
-                {db.skills.map((sk) => (
-                  <div
-                    key={sk.id}
-                    className={`p-4 rounded-2xl border ${bgCard} flex items-center justify-between gap-4 transition-all ${
-                      editingSkillId === sk.id ? 'border-[#eab308] ring-1 ring-[#eab308]' : ''
-                    }`}
-                  >
-                    <div className="flex-1 space-y-1.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <strong className={`text-sm font-bold ${textHeading}`}>
-                          {sk.name}
-                        </strong>
-                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#315cf6]/15 text-[#315cf6]">
-                          {sk.category}
-                        </span>
-                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#ea7c00]/15 text-[#ea7c00]">
-                          {sk.badge} • {sk.level}%
-                        </span>
-                      </div>
-                      <p className={`text-xs ${textMuted}`}>{sk.description}</p>
+              <div className="lg:col-span-7 space-y-4">
+                {/* Admin Skills Toolbar: Search + Category Filter */}
+                <div className={`rounded-2xl border p-4 space-y-3 ${bgCard}`}>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <h4 className={`text-sm font-extrabold ${textHeading}`}>
+                        Daftar Skills Aktif ({(db.skills || []).length})
+                      </h4>
+                      <p className={`text-[11px] ${textMuted}`}>
+                        Otomatis tersinkronisasi dengan section Technical Skills di halaman utama.
+                      </p>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingSkillId(sk.id);
-                          setSkillForm({
-                            name: sk.name,
-                            category: sk.category,
-                            level: sk.level,
-                            badge: sk.badge,
-                            description: sk.description || ''
-                          });
-                          setSkillModalOpen(true);
+                    <div className="relative w-full sm:w-56">
+                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        placeholder="Cari skill / badge..."
+                        value={skillListSearch}
+                        onChange={(e) => {
+                          setSkillListSearch(e.target.value);
+                          setSkillListPage(1);
+                          setSkillListRenderKey((k) => k + 1);
+                          setSkillListAnim('enter-filter');
                         }}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#eab308] hover:bg-[#ca8a04] text-slate-950 text-xs font-bold transition-all cursor-pointer"
-                        title="Edit Skill"
-                      >
-                        <span>✏️</span>
-                        <span>Edit</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteSkill(sk.id)}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#ef4444]/20 hover:bg-[#ef4444] text-[#f87171] hover:text-white text-xs font-bold transition-all cursor-pointer"
-                        title="Hapus Skill"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                        className="w-full pl-8 pr-8 py-2 rounded-xl border border-[#322b5e] bg-[#1a1636] text-white text-xs placeholder:text-slate-400 focus:outline-none focus:border-[#ea7c00]"
+                      />
+                      {skillListSearch && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSkillListSearch('');
+                            setSkillListPage(1);
+                          }}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
+                          aria-label="Hapus pencarian"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                   </div>
-                ))}
+
+                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                    {Array.from(new Set(['Semua', ...allSkillCategories])).map((cat) => {
+                      const active = skillListCategory === cat;
+                      const count =
+                        cat === 'Semua'
+                          ? (db.skills || []).length
+                          : (db.skills || []).filter((s) => s.category === cat).length;
+                      return (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() => handleAdminSkillCatChange(cat)}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold whitespace-nowrap transition-all cursor-pointer active:scale-95 ${
+                            active
+                              ? 'bg-gradient-to-r from-[#ea7c00] to-amber-500 text-white shadow'
+                              : 'bg-white/[0.05] text-slate-300 border border-white/10 hover:bg-white/10 hover:text-white'
+                          }`}
+                        >
+                          <span>{cat}</span>
+                          <span
+                            className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold tabular-nums ${
+                              active ? 'bg-black/25 text-white' : 'bg-white/10 text-slate-400'
+                            }`}
+                          >
+                            {count}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Paginated Skills List */}
+                {paginatedAdminSkills.length === 0 ? (
+                  <div className={`rounded-2xl border border-dashed p-10 text-center space-y-2 ${bgCard}`}>
+                    <p className={`text-sm font-bold ${textHeading}`}>
+                      Tidak ada skill yang cocok dengan filter / pencarian.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSkillListSearch('');
+                        handleAdminSkillCatChange('Semua');
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#ea7c00] hover:bg-amber-500 text-white text-xs font-bold cursor-pointer"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      <span>Reset Filter</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div
+                    className={`space-y-3 ${
+                      skillListAnim === 'exit-next'
+                        ? 'paginated-grid-exit-next'
+                        : skillListAnim === 'exit-prev'
+                          ? 'paginated-grid-exit-prev'
+                          : skillListAnim === 'exit-filter'
+                            ? 'paginated-grid-exit-filter'
+                            : ''
+                    }`}
+                  >
+                    {paginatedAdminSkills.map((sk, idx) => (
+                      <div
+                        key={`${skillListRenderKey}-${sk.id}`}
+                        style={{
+                          animationDelay: skillListAnim.startsWith('enter-')
+                            ? `${idx * 45}ms`
+                            : undefined
+                        }}
+                        className={`p-4 rounded-2xl border ${bgCard} flex items-center justify-between gap-4 transition-all hover:border-[#ea7c00]/50 ${
+                          editingSkillId === sk.id ? 'border-[#eab308] ring-1 ring-[#eab308]' : ''
+                        } ${
+                          skillListAnim === 'enter-next'
+                            ? 'paginated-card-enter-next'
+                            : skillListAnim === 'enter-prev'
+                              ? 'paginated-card-enter-prev'
+                              : skillListAnim === 'enter-filter'
+                                ? 'paginated-card-enter-filter'
+                                : ''
+                        }`}
+                      >
+                        <div className="flex-1 min-w-0 space-y-2">
+                          <div className="flex items-start justify-between gap-2">
+                            <strong className={`text-sm font-bold leading-snug ${textHeading}`}>
+                              {sk.name}
+                            </strong>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#315cf6]/15 text-[#7aa2ff] border border-[#315cf6]/25">
+                              {sk.category}
+                            </span>
+                            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#ea7c00]/15 text-amber-400 border border-[#ea7c00]/25 tabular-nums">
+                              {sk.badge} • {sk.level}%
+                            </span>
+                          </div>
+                          <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden">
+                            <div
+                              className="h-full bg-gradient-to-r from-[#ea7c00] via-amber-400 to-[#8b5cf6] rounded-full skill-bar-animate"
+                              style={{
+                                width: `${Math.min(100, Math.max(1, Number(sk.level) || 0))}%`,
+                                animationDelay: `${idx * 45 + 80}ms`
+                              }}
+                            />
+                          </div>
+                          {sk.description && sk.description.trim() && (
+                            <p className={`text-xs line-clamp-2 ${textMuted}`}>{sk.description}</p>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingSkillId(sk.id);
+                              setSkillForm({
+                                name: sk.name,
+                                category: sk.category,
+                                level: sk.level,
+                                badge: sk.badge,
+                                description: sk.description || ''
+                              });
+                              setModalSkillCatDropdownOpen(false);
+                              setSkillModalClosing(false);
+                              setSkillModalOpen(true);
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#eab308] hover:bg-[#ca8a04] text-slate-950 text-xs font-bold transition-all cursor-pointer active:scale-95"
+                            title="Edit Skill"
+                          >
+                            <span>✏️</span>
+                            <span>Edit</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isSavingAction}
+                            onClick={() => handleDeleteSkill(sk.id)}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#ef4444]/20 hover:bg-[#ef4444] text-[#f87171] hover:text-white text-xs font-bold transition-all cursor-pointer disabled:opacity-50 active:scale-95"
+                            title="Hapus Skill"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Automatic Pro Pagination Bar (Admin Skills) */}
+                {filteredAdminSkills.length > 0 && (
+                  <ProPagination
+                    currentPage={safeAdminSkillPage}
+                    totalItems={filteredAdminSkills.length}
+                    itemsPerPage={skillListPerPage}
+                    onPageChange={handleAdminSkillPageChange}
+                    onItemsPerPageChange={handleAdminSkillPerPageChange}
+                    perPageOptions={[6, 9, 0]}
+                    itemLabel="skill"
+                    variant="dark"
+                    compact
+                  />
+                )}
               </div>
             </div>
           )}
@@ -9069,19 +9367,30 @@ CREATE TABLE user_sub_menu (
 
       {/* Modal: Edit Skill Teknik Informatika (cms-skills) */}
       {skillModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 animate-modal-backdrop-in">
-          <div className="rounded-2xl border border-[#2d2654] bg-[#13102a] text-white animate-modal-card-in max-w-lg w-full p-6 space-y-4 shadow-2xl">
+        <div
+          onClick={closeSkillModal}
+          className={`fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 ${
+            skillModalClosing ? 'animate-modal-backdrop-out' : 'animate-modal-backdrop-in'
+          }`}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className={`rounded-2xl border border-[#2d2654] bg-[#13102a] text-white max-w-lg w-full p-6 space-y-4 shadow-2xl overflow-visible ${
+              skillModalClosing ? 'animate-modal-card-out' : 'animate-modal-card-in'
+            }`}
+          >
             <div className="flex items-center justify-between pb-3 border-b border-[#26204a]">
-              <div>
+              <div className="min-w-0 pr-3">
                 <span className="text-[11px] font-extrabold uppercase tracking-wider text-amber-400">
                   ✏️ Edit Skill Frontend &amp; Backend
                 </span>
-                <h3 className="text-lg font-bold text-white mt-0.5">{skillForm.name}</h3>
+                <h3 className="text-lg font-bold text-white mt-0.5 truncate">{skillForm.name}</h3>
               </div>
               <button
                 type="button"
-                onClick={() => setSkillModalOpen(false)}
-                className="text-slate-400 hover:text-white cursor-pointer"
+                onClick={closeSkillModal}
+                aria-label="Tutup modal edit skill"
+                className="text-slate-400 hover:text-white cursor-pointer shrink-0 active:scale-90 transition-all"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -9096,108 +9405,150 @@ CREATE TABLE user_sub_menu (
                   required
                   value={skillForm.name}
                   onChange={(e) => setSkillForm({ ...skillForm, name: e.target.value })}
-                  className="w-full px-3.5 py-2 rounded-xl border border-[#322b5e] bg-[#1a1636] text-white text-sm"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#322b5e] bg-[#1a1636] text-white text-sm focus:outline-none focus:border-[#8b5cf6]"
                 />
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="relative">
-                  <label className="block text-xs font-bold text-slate-300 mb-1">Kategori</label>
-                  <button
-                    type="button"
-                    onClick={() => setModalSkillCatDropdownOpen(!modalSkillCatDropdownOpen)}
-                    className="w-full px-3 py-2 rounded-xl border border-[#463b84] bg-[#1a1636] text-white text-xs font-bold flex items-center justify-between cursor-pointer"
-                  >
-                    <span className="truncate">{skillForm.category}</span>
-                    <ChevronDown className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                  </button>
-                  {modalSkillCatDropdownOpen && (
-                    <div className="mt-1.5 rounded-xl border-2 border-[#6d5ce7] bg-[#110e26] p-2 shadow-2xl space-y-1.5 z-50">
-                      <div className="max-h-40 overflow-y-auto space-y-1">
-                        {allSkillCategories.map((cat) => (
-                          <div
-                            key={cat}
-                            onClick={() => {
-                              setSkillForm({ ...skillForm, category: cat });
-                              setModalSkillCatDropdownOpen(false);
-                            }}
-                            className={`px-2.5 py-1.5 rounded-lg text-xs cursor-pointer flex items-center justify-between ${
-                              skillForm.category === cat
-                                ? 'bg-gradient-to-r from-[#8b5cf6] to-[#2563eb] text-white font-extrabold'
-                                : 'bg-[#1c173d] hover:bg-[#2a225a] text-white'
-                            }`}
-                          >
-                            <span className="truncate">{cat}</span>
-                            {skillForm.category === cat && <Check className="w-3.5 h-3.5 shrink-0" />}
-                          </div>
-                        ))}
-                      </div>
-                      <div className="pt-1.5 border-t border-[#2d2654] flex items-center gap-1">
-                        <input
-                          type="text"
-                          placeholder="Kategori baru..."
-                          value={newSkillCategoryName}
-                          onChange={(e) => setNewSkillCategoryName(e.target.value)}
-                          className="flex-1 px-2 py-1 rounded-lg border border-[#463b84] bg-[#1a1538] text-white text-[11px]"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => handleAddCustomSkillCategory(true)}
-                          className="px-2 py-1 rounded-lg bg-[#ea7c00] text-white text-[11px] font-bold cursor-pointer"
+
+              <div className="relative">
+                <label className="block text-xs font-bold text-slate-300 mb-1">Kategori Keahlian</label>
+                <button
+                  type="button"
+                  onClick={() => setModalSkillCatDropdownOpen(!modalSkillCatDropdownOpen)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#463b84] bg-[#1a1636] hover:bg-[#221d47] text-white text-xs font-bold flex items-center justify-between cursor-pointer transition-colors"
+                >
+                  <span className="truncate">{skillForm.category}</span>
+                  <ChevronDown
+                    className={`w-4 h-4 text-amber-400 shrink-0 transition-transform ${
+                      modalSkillCatDropdownOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+                {modalSkillCatDropdownOpen && (
+                  <div className="absolute left-0 right-0 top-full mt-1.5 rounded-xl border-2 border-[#6d5ce7] bg-[#110e26] p-2 shadow-2xl space-y-1.5 z-50">
+                    <div className="max-h-44 overflow-y-auto space-y-1 pr-0.5">
+                      {allSkillCategories.map((cat) => (
+                        <div
+                          key={cat}
+                          onClick={() => {
+                            setSkillForm({ ...skillForm, category: cat });
+                            setModalSkillCatDropdownOpen(false);
+                          }}
+                          className={`px-3 py-2 rounded-lg text-xs cursor-pointer flex items-center justify-between transition-colors ${
+                            skillForm.category === cat
+                              ? 'bg-gradient-to-r from-[#8b5cf6] to-[#2563eb] text-white font-extrabold'
+                              : 'bg-[#1c173d] hover:bg-[#2a225a] text-white'
+                          }`}
                         >
-                          +
-                        </button>
-                      </div>
+                          <span className="truncate">{cat}</span>
+                          {skillForm.category === cat && <Check className="w-3.5 h-3.5 shrink-0" />}
+                        </div>
+                      ))}
                     </div>
-                  )}
-                </div>
+                    <div className="pt-1.5 border-t border-[#2d2654] flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        placeholder="Kategori baru..."
+                        value={newSkillCategoryName}
+                        onChange={(e) => setNewSkillCategoryName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleAddCustomSkillCategory(true);
+                          }
+                        }}
+                        className="flex-1 px-2.5 py-1.5 rounded-lg border border-[#463b84] bg-[#1a1538] text-white text-xs focus:outline-none focus:border-amber-400"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleAddCustomSkillCategory(true)}
+                        className="px-3 py-1.5 rounded-lg bg-[#ea7c00] hover:bg-amber-500 text-white text-xs font-bold cursor-pointer shrink-0"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-300 mb-1">
                     Level ({skillForm.level}%)
                   </label>
                   <input
                     type="number"
-                    min={50}
+                    min={1}
                     max={100}
                     value={skillForm.level}
-                    onChange={(e) =>
-                      setSkillForm({ ...skillForm, level: Number(e.target.value) })
-                    }
-                    className="w-full px-3 py-2 rounded-xl border border-[#322b5e] bg-[#1a1636] text-white text-sm"
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      const num = raw === '' ? 0 : Math.min(100, Math.max(0, Number(raw)));
+                      setSkillForm({ ...skillForm, level: num });
+                    }}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#322b5e] bg-[#1a1636] text-white text-sm tabular-nums focus:outline-none focus:border-[#8b5cf6]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-300 mb-1">Badge</label>
+                  <label className="block text-xs font-bold text-slate-300 mb-1">Badge Label</label>
                   <input
                     type="text"
+                    placeholder="Misal: Expert"
                     value={skillForm.badge}
                     onChange={(e) => setSkillForm({ ...skillForm, badge: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-[#322b5e] bg-[#1a1636] text-white text-sm"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#322b5e] bg-[#1a1636] text-white text-sm focus:outline-none focus:border-[#8b5cf6]"
                   />
                 </div>
               </div>
+              <input
+                type="range"
+                min={1}
+                max={100}
+                value={Math.min(100, Math.max(1, Number(skillForm.level) || 1))}
+                onChange={(e) => setSkillForm({ ...skillForm, level: Number(e.target.value) })}
+                className="pro-range-slider"
+                style={{
+                  background: `linear-gradient(to right, #ea7c00 0%, #8b5cf6 ${Math.min(
+                    100,
+                    Math.max(0, Number(skillForm.level) || 0)
+                  )}%, rgba(255,255,255,0.12) ${Math.min(
+                    100,
+                    Math.max(0, Number(skillForm.level) || 0)
+                  )}%, rgba(255,255,255,0.12) 100%)`
+                }}
+              />
               <div>
-                <label className="block text-xs font-bold text-slate-300 mb-1">Deskripsi</label>
+                <label className="block text-xs font-bold text-slate-300 mb-1">
+                  Deskripsi <span className="font-normal text-slate-400">(Opsional)</span>
+                </label>
                 <textarea
                   rows={3}
-                  required
+                  placeholder="Jelaskan penerapan skill ini dalam pembuatan website..."
                   value={skillForm.description}
                   onChange={(e) => setSkillForm({ ...skillForm, description: e.target.value })}
-                  className="w-full px-3.5 py-2 rounded-xl border border-[#322b5e] bg-[#1a1636] text-white text-sm"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#322b5e] bg-[#1a1636] text-white text-sm focus:outline-none focus:border-[#8b5cf6]"
                 />
               </div>
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setSkillModalOpen(false)}
-                  className="px-4 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold cursor-pointer"
+                  onClick={closeSkillModal}
+                  className="px-4 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold cursor-pointer transition-colors"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl bg-[#eab308] hover:bg-[#ca8a04] text-slate-950 text-xs font-extrabold cursor-pointer"
+                  disabled={isSavingAction}
+                  className="px-5 py-2.5 rounded-xl bg-[#eab308] hover:bg-[#ca8a04] disabled:opacity-60 text-slate-950 text-xs font-extrabold cursor-pointer transition-colors inline-flex items-center gap-1.5"
                 >
-                  💾 Simpan Perubahan Skill
+                  {isSavingAction ? (
+                    <>
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                      <span>Menyimpan...</span>
+                    </>
+                  ) : (
+                    <span>💾 Simpan Perubahan Skill</span>
+                  )}
                 </button>
               </div>
             </form>

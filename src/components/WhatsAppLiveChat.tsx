@@ -64,6 +64,39 @@ export default function WhatsAppLiveChat({
   const [isOpen, setIsOpen] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
   const [showTeaser, setShowTeaser] = useState(true);
+  const [teaserExiting, setTeaserExiting] = useState(false);
+
+  const dismissTeaser = () => {
+    if (!showTeaser || teaserExiting) return;
+    setTeaserExiting(true);
+    setTimeout(() => {
+      setShowTeaser(false);
+      setTeaserExiting(false);
+    }, 220);
+  };
+
+  // Auto-hide teaser after 6.5s so it never blocks pagination buttons or content
+  useEffect(() => {
+    if (!showTeaser || isOpen) return;
+    const hideTimer = setTimeout(() => {
+      dismissTeaser();
+    }, 6500);
+    return () => clearTimeout(hideTimer);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showTeaser, isOpen]);
+
+  // Also gently dismiss teaser once user scrolls deep into the page
+  useEffect(() => {
+    if (!showTeaser || isOpen) return;
+    const onScroll = () => {
+      if (window.scrollY > 520) {
+        dismissTeaser();
+      }
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showTeaser, isOpen]);
 
   const handleCloseChat = () => {
     if (!isOpen || isClosing) return;
@@ -76,6 +109,7 @@ export default function WhatsAppLiveChat({
 
   const handleToggleChat = () => {
     setShowTeaser(false);
+    setTeaserExiting(false);
     if (isOpen) {
       handleCloseChat();
     } else {
@@ -334,13 +368,13 @@ export default function WhatsAppLiveChat({
   };
 
   return (
-    <div className="fixed right-5 bottom-5 z-50 flex flex-col items-end gap-3">
+    <div className="fixed right-4 bottom-4 sm:right-5 sm:bottom-5 z-50 flex flex-col items-end gap-2.5 pointer-events-none">
       {/* Live Chat Popup Box */}
       {isOpen && (
         <div
           role="dialog"
           aria-label="Live Chat WhatsApp SyauqiDev"
-          className={`w-[calc(100vw-2rem)] sm:w-[395px] max-h-[80dvh] bg-white rounded-3xl shadow-2xl shadow-black/25 border border-emerald-900/15 overflow-hidden flex flex-col ${
+          className={`pointer-events-auto w-[calc(100vw-2rem)] sm:w-[395px] max-h-[80dvh] bg-white rounded-3xl shadow-2xl shadow-black/25 border border-emerald-900/15 overflow-hidden flex flex-col ${
             isClosing ? 'animate-modal-card-out' : 'animate-modal-card-in'
           }`}
         >
@@ -549,53 +583,60 @@ export default function WhatsAppLiveChat({
         </div>
       )}
 
-      {/* Teaser Bubble (when closed) */}
-      {!isOpen && showTeaser && (
-        <div className="hidden sm:flex items-center gap-2 bg-white text-slate-800 px-3.5 py-2 rounded-2xl shadow-xl border border-emerald-500/25 text-xs font-bold animate-bounce">
-          <button
-            type="button"
-            onClick={() => {
-              setIsOpen(true);
-              setShowTeaser(false);
-            }}
-            className="flex items-center gap-2 cursor-pointer text-left"
+      {/* Bottom Action Row: Teaser sits neatly inline to the LEFT so it never covers pagination */}
+      <div className="flex items-center justify-end gap-2.5 pointer-events-none">
+        {!isOpen && showTeaser && (
+          <div
+            className={`pointer-events-auto hidden sm:flex items-center gap-2 bg-white/95 backdrop-blur-md text-slate-800 px-3.5 py-2 rounded-2xl shadow-xl shadow-slate-900/15 border border-emerald-500/25 text-xs font-bold ${
+              teaserExiting ? 'animate-toast-out' : 'animate-toast-in'
+            }`}
           >
-            <span className="w-2 h-2 rounded-full bg-[#25D366] shrink-0" />
-            <span>Tanya Harga Paket via WhatsApp? 💬</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowTeaser(false)}
-            aria-label="Tutup pesan sambutan"
-            className="text-slate-400 hover:text-slate-600 cursor-pointer ml-1"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
+            <button
+              type="button"
+              onClick={() => {
+                setIsOpen(true);
+                setShowTeaser(false);
+                setTeaserExiting(false);
+              }}
+              className="flex items-center gap-2 cursor-pointer text-left hover:text-emerald-700 transition-colors"
+            >
+              <span className="w-2 h-2 rounded-full bg-[#25D366] shrink-0 animate-pulse" />
+              <span className="whitespace-nowrap">Tanya Harga Paket?</span>
+            </button>
+            <button
+              type="button"
+              onClick={dismissTeaser}
+              aria-label="Tutup pesan sambutan"
+              className="text-slate-400 hover:text-slate-600 cursor-pointer ml-0.5 transition-colors"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
 
-      {/* Floating WhatsApp Trigger Button */}
-      <button
-        type="button"
-        onClick={handleToggleChat}
-        aria-label="Buka Live Chat WhatsApp"
-        className="group relative inline-flex items-center gap-2.5 px-4 sm:px-5 h-14 rounded-full bg-gradient-to-r from-[#128C7E] via-[#1ea855] to-[#25D366] text-white font-extrabold text-xs sm:text-sm shadow-2xl shadow-emerald-600/40 hover:scale-105 active:scale-95 transition-all cursor-pointer border-2 border-white/25"
-      >
-        <span className="relative flex items-center justify-center">
-          {isOpen ? (
-            <X className="w-5 h-5" />
-          ) : (
-            <>
-              <MessageCircle className="w-5 h-5" />
-              <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-amber-300 border border-emerald-800 animate-ping" />
-              <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-amber-300 border border-emerald-800" />
-            </>
-          )}
-        </span>
-        <span className="hidden sm:inline">
-          {isOpen ? 'Tutup Live Chat' : 'Live Chat WA'}
-        </span>
-      </button>
+        {/* Floating WhatsApp Trigger Button */}
+        <button
+          type="button"
+          onClick={handleToggleChat}
+          aria-label="Buka Live Chat WhatsApp"
+          className="pointer-events-auto group relative inline-flex items-center gap-2.5 px-4 sm:px-5 h-12 sm:h-[52px] rounded-full bg-gradient-to-r from-[#128C7E] via-[#1ea855] to-[#25D366] text-white font-extrabold text-xs sm:text-sm shadow-2xl shadow-emerald-600/35 hover:scale-105 active:scale-95 transition-all cursor-pointer border-2 border-white/25"
+        >
+          <span className="relative flex items-center justify-center">
+            {isOpen ? (
+              <X className="w-5 h-5" />
+            ) : (
+              <>
+                <MessageCircle className="w-5 h-5" />
+                <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-amber-300 border border-emerald-800 animate-ping" />
+                <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-amber-300 border border-emerald-800" />
+              </>
+            )}
+          </span>
+          <span className="hidden sm:inline whitespace-nowrap">
+            {isOpen ? 'Tutup Live Chat' : 'Live Chat WA'}
+          </span>
+        </button>
+      </div>
     </div>
   );
 }

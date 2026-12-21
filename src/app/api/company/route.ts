@@ -221,32 +221,76 @@ export async function PUT(req: NextRequest) {
         db.user_sub_menu = db.user_sub_menu.filter((sm) => sm.id !== Number(id));
       }
     } else if (section === 'skills') {
+      const clampSkillLevel = (raw: unknown, fallback = 90) => {
+        const num = Number(raw);
+        if (!Number.isFinite(num) || num <= 0) return fallback;
+        return Math.min(100, Math.max(1, Math.round(num)));
+      };
+
       if (action === 'create') {
+        const cleanName = String(payload?.name || '').trim();
+        if (!cleanName) {
+          return NextResponse.json(
+            { success: false, message: 'Nama skill wajib diisi.' },
+            { status: 400 }
+          );
+        }
+        const cleanCategory = String(payload?.category || '').trim() || 'Frontend & Web Modern';
+        const cleanBadge = String(payload?.badge || '').trim() || 'Expert';
         db.skills.push({
           id: `sk-${Date.now()}`,
-          name: payload.name,
-          category: payload.category || 'Frontend & Web Modern',
-          level: Number(payload.level) || 90,
-          badge: payload.badge || 'Expert',
-          description: payload.description || ''
+          name: cleanName,
+          category: cleanCategory,
+          level: clampSkillLevel(payload?.level, 90),
+          badge: cleanBadge,
+          description: String(payload?.description || '').trim()
         });
         db.activities.unshift({
           id: `act-${Date.now()}`,
           type: 'primary',
           text: 'Skill baru ditambahkan ke Database:',
-          highlight: payload.name,
+          highlight: cleanName,
           time: 'Baru saja'
         });
       } else if (action === 'update' && id) {
+        const existingSkill = db.skills.find((sk) => sk.id === id);
+        if (!existingSkill) {
+          return NextResponse.json(
+            { success: false, message: 'Skill tidak ditemukan di database.' },
+            { status: 404 }
+          );
+        }
+        const nextName =
+          payload?.name !== undefined ? String(payload.name).trim() : existingSkill.name;
+        if (!nextName) {
+          return NextResponse.json(
+            { success: false, message: 'Nama skill tidak boleh kosong.' },
+            { status: 400 }
+          );
+        }
+        const nextCategory =
+          payload?.category !== undefined
+            ? String(payload.category).trim() || existingSkill.category
+            : existingSkill.category;
+        const nextBadge =
+          payload?.badge !== undefined
+            ? String(payload.badge).trim() || existingSkill.badge || 'Expert'
+            : existingSkill.badge;
         db.skills = db.skills.map((sk) =>
           sk.id === id
             ? {
                 ...sk,
-                name: payload.name ?? sk.name,
-                category: payload.category ?? sk.category,
-                level: payload.level !== undefined ? Number(payload.level) : sk.level,
-                badge: payload.badge ?? sk.badge,
-                description: payload.description ?? sk.description
+                name: nextName,
+                category: nextCategory,
+                level:
+                  payload?.level !== undefined
+                    ? clampSkillLevel(payload.level, sk.level)
+                    : sk.level,
+                badge: nextBadge,
+                description:
+                  payload?.description !== undefined
+                    ? String(payload.description).trim()
+                    : sk.description || ''
               }
             : sk
         );
